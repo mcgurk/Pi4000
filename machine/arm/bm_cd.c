@@ -407,5 +407,9 @@ int32_t bm_cd_read(uint32_t lba, uint32_t n, volatile uint8_t *out)
             memcpy((void *)(out + (done + j) * 2048u), src + j * k->ss, 2048);
         done += m;
     }
+    {   /* log.txt: the first reads, to see a file system at work */
+        static uint32_t nlog;
+        if (nlog < 40) { nlog++; kprintf("[BM-CD] read %u + %u ok\n", lba, n); }
+    }
     return (int32_t)n;
 }

@@ -33,7 +33,7 @@ struct BMHDDev {
     /* v1.42, the CD drive */
     struct List cd_ints;             /* TD_ADDCHANGEINT requests */
     struct Interrupt cd_vbl;         /* looks for a disc change every frame */
-    ULONG cd_vbl_on, cd_seen, cd_ua;
+    ULONG cd_vbl_on, cd_seen, cd_ua, cd_nlog;
     UBYTE sense[18];                 /* for REQUEST SENSE */
 };
 
@@ -1007,6 +1007,7 @@ LONG dev_open(struct BMHDDev *d, struct IOStdReq *io, ULONG unit, ULONG flags)
        "no disk" and AROS never started from a folder drive. Block commands
        on a folder unit are refused in dev_beginio. */
     if (d->mb && unit == BMHD_CD_UNIT) {   /* v1.42: the CD drive is always there, a disc or not */
+        dbg("[BMHD] CD0: OpenDevice unit 4\n");
         io->io_Unit = &d->unit[unit];
         io->io_Error = 0;
         d->lib.lib_OpenCnt++;
@@ -1283,8 +1284,13 @@ static LONG cd_scsi(struct BMHDDev *d, struct IOStdReq *io)
     }
     if (act > max) act = max;
     sc->scsi_Actual = act;
-    if (!key) return 0;
 check:
+    if (d->cd_nlog < 80) {                               /* log.txt: what the file system asks */
+        d->cd_nlog++;
+        dbg("[BMHD] CD0 SCSI "); dbg_hex(op); dbg(" len "); dbg_hex(max);
+        dbg(key ? " -> sense " : " -> ok "); dbg_hex(key << 16 | asc); dbg("\n");
+    }
+    if (!key) return 0;
     memset(d->sense, 0, sizeof d->sense);
     d->sense[0] = 0x70; d->sense[2] = (UBYTE)key; d->sense[7] = 10; d->sense[12] = (UBYTE)asc;
     sc->scsi_Status = 2;                                 /* CHECK CONDITION */
@@ -1308,6 +1314,11 @@ static void cd_beginio(struct BMHDDev *d, struct IOStdReq *io)
     volatile struct bmhd_cd *c = &d->mb->cd;
     LONG err = 0;
     io->io_Error = 0;
+    if (io->io_Command != HD_SCSICMD && d->cd_nlog < 80) {
+        d->cd_nlog++;
+        dbg("[BMHD] CD0 command "); dbg_hex(io->io_Command); dbg(" offset "); dbg_hex(io->io_Offset);
+        dbg(" length "); dbg_hex(io->io_Length); dbg("\n");
+    }
     switch (io->io_Command) {
     case CMD_READ: case TD_READ64: case NSCMD_TD_READ64: {
         ULONG hi = io->io_Command == CMD_READ ? 0 : io->io_Actual, lo = io->io_Offset, len = io->io_Length;
