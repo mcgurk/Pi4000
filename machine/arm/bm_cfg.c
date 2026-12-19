@@ -808,6 +808,12 @@ static void card_load(void)
 {
     sd_ok = 1;
     sys_migrate();
+    {   /* v1.42: the CD images' folder, on cards made before it */
+        bm_file_t d;
+        if (bm_fat_find("amiga/iso", &d) && !bm_fat_find("amiga", &d) && d.is_dir &&
+            !bm_fat_create("amiga", "iso", 1, &d))
+            kprintf("[BM-CFG] amiga/iso angelegt\n");
+    }
     { extern void bm_rtc_boot(void); bm_rtc_boot(); }   /* the Amiga's clock goes on */
     uint32_t n = 0;
     uint8_t *ini = load_file("amiga/dat/bm-amiga.ini", &n);
@@ -1133,6 +1139,7 @@ static int hdc_less(const hdc_t *a, const hdc_t *b)
         if (x != y || !x) return x < y;
     }
 }
+int bm_osd_cd_scan(void);
 int bm_osd_hd_scan(void)
 {
     if (!sd_ok) return -1;
@@ -1154,6 +1161,7 @@ int bm_osd_hd_scan(void)
         while (k >= 0 && hdc_less(&e, &hdc[k])) { hdc[k + 1] = hdc[k]; k--; }
         hdc[k + 1] = e;
     }
+    bm_osd_cd_scan();                                /* v1.42: and the CD images */
     return nhdc;
 }
 int bm_osd_hd_choices(void) { return nhdc + 1; }               /* 0 = off */
@@ -1241,6 +1249,120 @@ void bm_osd_hd_step(int u, int dir)
     int n = bm_osd_hd_choices(), i = bm_osd_hd_get(u);
     i = i < 0 ? (dir > 0 ? 0 : n - 1) : (i + dir + n) % n;
     bm_osd_hd_set(u, i);
+}
+/* ---- v1.42: the CD drive (CD0, bmhd.device unit 4) ----------------------
+   The choices: empty, every .iso / .cue in amiga/iso and one folder below
+   it, and every .bin there without a .cue of the same name. Choosing puts
+   the disc in at once (bm_cd.c), as on a real drive, and the .uae's
+   cdimage0 follows, so the disc is still in after a restart. */
+#define CDC_MAX 128
+static hdc_t *cdc;
+static int    ncdc;
+static char   cd_want[160];               /* what the menu put in, "" = empty */
+static int    cd_want_ok;                 /* cd_want taken from the drive once */
+extern void bm_cd_insert(const char *path);
+extern const char *bm_cd_path(int which);
+static const char *cdc_prefix;
+static char   cdc_sub[16][64];
+static int    ncdc_sub;
+static int cd_ext(const char *n, const char *e) { int l = (int)strlen(n); return l > 4 && ieq(n + l - 4, e); }
+static int cdc_cb(const bm_file_t *f, void *v)
+{
+    (void)v;
+    if (ncdc >= CDC_MAX || f->name[0] == '.' || f->name[0] == '_') return 0;
+    if (f->is_dir) {
+        if (!cdc_prefix && ncdc_sub < 16) scopy(cdc_sub[ncdc_sub++], f->name, sizeof cdc_sub[0]);
+        return 0;
+    }
+    if (!cd_ext(f->name, ".iso") && !cd_ext(f->name, ".cue") && !cd_ext(f->name, ".bin")) return 0;
+    if (f->size < 2048u) return 0;
+    cdc[ncdc].name[0] = 0;
+    if (cdc_prefix) { scopy(cdc[ncdc].name, cdc_prefix, sizeof cdc[0].name); sappend(cdc[ncdc].name, "/", sizeof cdc[0].name); }
+    sappend(cdc[ncdc].name, f->name, sizeof cdc[0].name);
+    cdc[ncdc].vol = 0;
+    ncdc++;
+    return 0;
+}
+/* "x.bin" has a "x.cue" in the list? (then the .cue is the disc) */
+static int cdc_has_cue(const char *bin)
+{
+    int l = (int)strlen(bin);
+    for (int i = 0; i < ncdc; i++)
+        if ((int)strlen(cdc[i].name) == l && cd_ext(cdc[i].name, ".cue") && ieqn(cdc[i].name, bin, l - 4)) return 1;
+    return 0;
+}
+int bm_osd_cd_scan(void)
+{
+    if (!sd_ok) return -1;
+    if (!cdc) cdc = bm_alloc(CDC_MAX * sizeof *cdc);
+    if (!cdc) return -1;
+    if (!cd_want_ok) { scopy(cd_want, bm_cd_path(0), sizeof cd_want); cd_want_ok = 1; }
+    ncdc = 0; ncdc_sub = 0; cdc_prefix = NULL;
+    bm_fat_list("amiga/iso", cdc_cb, NULL);
+    for (int i = 0; i < ncdc_sub; i++) {
+        char p[96] = "amiga/iso/";
+        sappend(p, cdc_sub[i], sizeof p);
+        cdc_prefix = cdc_sub[i];
+        bm_fat_list(p, cdc_cb, NULL);
+    }
+    cdc_prefix = NULL;
+    int k = 0;                                     /* a .bin with its .cue: only the .cue */
+    for (int i = 0; i < ncdc; i++)
+        if (!cd_ext(cdc[i].name, ".bin") || !cdc_has_cue(cdc[i].name)) cdc[k++] = cdc[i];
+    ncdc = k;
+    for (int i = 1; i < ncdc; i++) {
+        hdc_t e = cdc[i];
+        int j = i - 1;
+        while (j >= 0 && hdc_less(&e, &cdc[j])) { cdc[j + 1] = cdc[j]; j--; }
+        cdc[j + 1] = e;
+    }
+    return ncdc;
+}
+int bm_osd_cd_choices(void) { return ncdc + 1; }              /* 0 = empty */
+void bm_osd_cd_choice_text(int i, char *buf, int n)
+{
+    if (i <= 0 || i > ncdc) { scopy(buf, lang_en ? "Empty" : "Leer", n); return; }
+    scopy(buf, cdc[i - 1].name, n);
+}
+int bm_osd_cd_get(void)
+{
+    if (!cd_want[0]) return 0;
+    for (int i = 0; i < ncdc; i++) {
+        char p[160] = "amiga/iso/";
+        sappend(p, cdc[i].name, sizeof p);
+        if (ieq(p, cd_want)) return i + 1;
+    }
+    return -1;
+}
+void bm_osd_cd_text(char *buf, int n)
+{
+    if (!cd_want[0]) { scopy(buf, lang_en ? "Empty" : "Leer", n); return; }
+    const char *b = cd_want + 10;                  /* without "amiga/iso/" */
+    if ((int)strlen(b) >= n) for (const char *p = b; *p; p++) if (*p == '/') b = p + 1;
+    scopy(buf, b, n);
+}
+/* in the drive at once, and into the .uae */
+int bm_osd_cd_set(int i)
+{
+    if (!sd_ok || i < 0 || i > ncdc) return -1;
+    char p[160] = "";
+    if (i > 0) { scopy(p, "amiga/iso/", sizeof p); sappend(p, cdc[i - 1].name, sizeof p); }
+    if (ieq(p, cd_want)) return 0;
+    scopy(cd_want, p, sizeof cd_want);
+    bm_cd_insert(p);
+    if (cur_cfg < 0) return 0;
+    cfg_t *c = &cfgs[cur_cfg];
+    char v[176] = "";
+    if (p[0]) { scopy(v, p, sizeof v); sappend(v, ",image", sizeof v); }
+    kv_set(c->text, &c->len, CFG_CAP, "cdimage0", v);
+    char f[96];
+    bm_file_t e;
+    path2(f, sizeof f, "amiga/config/", c->file);
+    if (bm_fat_find(f, &e) || bm_fat_rewrite(&e, c->text, c->len))
+        kprintf("[BM-CFG] %s: cdimage0 nicht gespeichert\n", c->file);
+    else
+        kprintf("[BM-CFG] %s: cdimage0 = %s\n", c->file, v[0] ? v : "(leer)");
+    return 0;
 }
 int  bm_osd_nfloppy(void) { return nfloppy; }
 void bm_osd_nfloppy_step(int dir) { nfloppy = (nfloppy - 1 + dir + 4) % 4 + 1; }

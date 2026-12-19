@@ -51,6 +51,9 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
 - Up to 4 hard disks DH0–DH3: `.hdf` images from `amiga/hdf` (also with RDB,
   PFS3/SFS from the image, also over 4 GB) and subfolders of `amiga/hdd`
   (read and write); DH0 boots
+- A CD-ROM drive CD0 (v1.42): `.iso`, `.cue`/`.bin` images from `amiga/iso`,
+  changed in the F11 menu at any time; the Amiga sees it as a SCSI CD drive
+  (unit 4 of `bmhd.device`) – see [docs/CDROM.md](docs/CDROM.md)
 - Data partition **exFAT** (drive PI4000, readable on a PC with Windows, macOS
   and Linux) – Pi4000 makes it by itself on the first start, across the whole card
 - Sound over the headphone jack (default, Pi 3), HDMI or – on Pi 4/400 – a USB
@@ -131,6 +134,7 @@ No Kickstart ROMs, no AmigaOS and no games are included.
 | `amiga/config` | `A4000.uae` – the Amiga's settings (your own WinUAE/Amiberry config can go in under this name) |
 | `amiga/hdf` | Hard disk images (`.hdf`), also one folder deeper |
 | `amiga/hdd` | Subfolders the Amiga sees as hard disks (read and write) |
+| `amiga/iso` | CD images for the CD drive CD0 (`.iso`, `.cue` with its `.bin`, `.bin`), also one folder deeper – see [docs/CDROM.md](docs/CDROM.md) |
 | `amiga/splash` | Your own start picture: `start.png` or `start.jpg` replaces the built-in picture at the start (scaled to fit, without distortion). Older cards: `amiga/startbild` still works |
 | `amiga/scr` | Screenshots: the **Print** key saves the HDMI picture here as `ShotNNN.png` (without menu and messages) |
 | `amiga/dat` | Pi4000's own files (`amiga/` holds only folders): |
@@ -142,7 +146,7 @@ No Kickstart ROMs, no AmigaOS and no games are included.
 | `amiga/bt`, `amiga/wlan` | Firmware for the Pi's radio chip (Bluetooth and WLAN), with licence |
 
 The SD card belongs to Pi4000 alone. The Amiga itself has no direct access to
-it; it is only handed floppies and hard disks.
+it; it is only handed floppies, hard disks and CDs.
 
 ## Keys
 
@@ -177,7 +181,7 @@ menu), **F11**/**F12** close at once. Held arrow keys repeat.
 | System | Kickstart, CPU (always 68040 JIT), CPU speed (full or like a real 68000 to 68060), Pi clock, measured clock and temperature, chipset AGA/ECS, video standard PAL/NTSC, Amiga reset |
 | Memory | Chip RAM, Fast RAM (Zorro III card, 128 MB), Emu68 RAM (the Pi's RAM, about 880 MB) – each free / total |
 | Display | Scanlines, shape, CRT mask, look, size, scale, brightness, gamma, flicker fixer, softening (Soft H/V), HDMI output |
-| Drives | Number of floppy drives, floppy turbo, hard disks DH0–DH3, make a new hard disk (an .hdf or a folder) |
+| Drives | Number of floppy drives, floppy turbo, hard disks DH0–DH3, the CD drive CD0 (the disc changes at once), make a new hard disk (an .hdf or a folder) |
 | Controller | Amiga port, button mapping (fire, fire 2, jump), autofire, keyboard joystick, mouse speed |
 | Bluetooth | Search for controllers, pair, show paired ones |
 | WLAN | On/off, network (Enter: list of networks, then password), status, address of the file page, network share and its password |
@@ -218,6 +222,7 @@ these entries:
 | `bogomem_size` | Slow RAM is added to the Chip RAM |
 | `z3mem_size` | Zorro III Fast RAM in MB (0, 16, 32, 64, 128); `fastmem_size` is mapped onto it |
 | `floppy0`, `floppy1` | Floppy inserted at the start |
+| `cdimage0` | The disc in the CD drive (a file in `amiga/iso`; WinUAE paths work: the name is looked up in `amiga/iso`) |
 | `bm_*` | Display settings (written when saving) |
 
 The CPU is always Emu68's 68040 JIT; `cpu_*` entries are ignored. All other

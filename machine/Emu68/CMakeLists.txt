@@ -585,6 +585,7 @@ if(AGA_PISTORM)
             ${AGA_PISTORM}/arm/bm_fat.c
             ${AGA_PISTORM}/arm/bm_cfg.c
             ${AGA_PISTORM}/arm/bm_hd.c
+            ${AGA_PISTORM}/arm/bm_cd.c
             ${AGA_PISTORM}/arm/bm_splash.c
             ${AGA_PISTORM}/arm/bm_log.c
             ${AGA_PISTORM}/arm/bm_mkfs.c
@@ -597,6 +598,7 @@ if(AGA_PISTORM)
             ${AGA_PISTORM}/arm/bm_fat.c
             ${AGA_PISTORM}/arm/bm_cfg.c
             ${AGA_PISTORM}/arm/bm_hd.c
+            ${AGA_PISTORM}/arm/bm_cd.c
             ${AGA_PISTORM}/arm/bm_log.c
             ${AGA_PISTORM}/arm/bm_mkfs.c
             ${AGA_PISTORM}/arm/bm_rtc.c

@@ -2,6 +2,11 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.42
+
+- **A CD-ROM drive, CD0** (details in [docs/CDROM.md](CDROM.md)): CD images in the new folder `amiga/iso` (`.iso`, `.cue` with one or more `.bin` files, `.bin` alone; also one folder deeper). F11 → Drives → CD0 puts a disc in or takes it out at any time, as on a real drive; the choice is kept in the `.uae` as `cdimage0=` (WinUAE's entry). The Amiga sees a removable SCSI CD-ROM drive, unit 4 of `bmhd.device`, with SCSI commands (`HD_SCSICMD`: INQUIRY, READ (6/10/12), READ CD, READ TOC, READ CAPACITY, MODE SENSE …) and trackdisk reads; a disc change reaches the file system at once (change interrupts, UNIT ATTENTION). On the Amiga a CD file system mounts it: OS 3.9's own `CDFileSystem` (change `Device` and `Unit` in its `CD0` entry) or ODFileSystem / AmiCDFS from Aminet on OS 3.1. Audio tracks are in the table of contents but are not played. The folder `amiga/iso` is on the network share and the file page too, and is made on older cards at the start; the files of the disc in the drive cannot be deleted or overwritten over the network.
+- **Tests:** `tools/tests/cd/run.sh` runs the real 68k `bmhd.device` on Musashi against the real kernel side on a card image with ISO, MODE1/2352, MODE2/2352 and mixed-mode discs (53 checks).
+
 ## v1.41
 
 - **Faster chipset core, the same picture** (contributed by **nobody** from the [English Amiga Board](https://eab.abime.net/), notes in [docs/CHIPSET-SPEED-NOTES.md](CHIPSET-SPEED-NOTES.md)): core 3 needs 20–37 % less work per frame on every Pi, with not a single pixel changed – checked with a differential test of 20,000 random screens against the old core (`tools/tests/chipset-speed/run.sh`). The beam position is published once per 8-colour-clock step instead of every clock, lores and hires lines without and with sprites have fast loops, only the planes a line fetched are cleared, idle clocks are skipped, and the bitplane fetch is inlined. While frame skip is on, a frame is now left out only when the last one was more than 2.5 ms late, instead of every other one: on a Zero 2 W Jim Power went from 25 to almost always 50 frames a second.
