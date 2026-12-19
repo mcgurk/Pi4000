@@ -2,6 +2,13 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.40
+
+- **Pi Zero 2 W on a TV over composite, sound from a USB sound card, PC gameport sticks** (a contributed patch, notes in [docs/ZERO2W-COMPOSITE-USB-AUDIO.md](ZERO2W-COMPOSITE-USB-AUDIO.md)):
+  - **Composite:** a Zero 2 W with no HDMI screen at power-on drives its TV output at 288p (PAL, `sdtv_mode=18`) or 240p (NTSC), and Pi4000 places the picture the way a real Amiga's signal lands on a TV ("Real TV" in F11 → Display → Size). PAL/NTSC in the menu switches the TV mode. The Pi 3 and Pi 4 keep HDMI forced on as before; for composite on a Pi 3 delete `hdmi_force_hotplug=1` under `[pi3]` in config.txt.
+  - **USB sound on the Pi 3 kernel** (Pi 3, Zero 2 W), also behind a hub. Three USB bugs fixed on the way, two of them in TinyUSB itself: the sample-rate request had a byte-swapped length on a big-endian CPU, and isochronous data through a hub's transaction translator was sent as "middle of a packet" and thrown away. Behind a hub a card runs at 44.1 kHz (48 kHz does not fit in one microframe there).
+  - **Analog PC gameport sticks through a USB adapter:** the centre and the travel are learned from the stick itself, with hysteresis, and axes that never move give no direction. Before, right and down did not work with an uncalibrated stick. Digital pads are unchanged; the Pi 4's USB is not touched by this.
+
 ## v1.39
 
 - **Kickstart ROMs from Amiga Forever:** Cloanto's ROMs (e.g. `amiga-os-310-a4000.rom`) are encrypted: the file starts with `AMIROMTYPE1` and the ROM in it is mixed with the key file `rom.key` that Amiga Forever keeps next to them. Pi4000 did not even list them. Now it reads `rom.key` from `amiga/rom` and decodes such a ROM in memory when it starts; the file on the card stays as it is. Without `rom.key` the menu shows "ROM.KEY MISSING" and the log says what to copy; a key that does not fit is told apart too. WinUAE reads them the same way.

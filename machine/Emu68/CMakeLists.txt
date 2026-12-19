@@ -426,6 +426,7 @@ if(FRF_USB_HOST)
                 ${CMAKE_SOURCE_DIR}/src/frf_usb/tinyusb/frf_r19_hid_descriptor.c
                 ${CMAKE_SOURCE_DIR}/src/frf_usb/tinyusb/frf_r20_hardware_profile.c
                 ${CMAKE_SOURCE_DIR}/src/frf_usb/tinyusb/frf_tinyusb_xpad_vendor.c
+                ${CMAKE_SOURCE_DIR}/src/frf_usb/tinyusb/frf_tinyusb_audio.c
                 ${CMAKE_SOURCE_DIR}/src/frf_usb/frf_usb_mass_board.c
                 ${FRF_TUSB}/tusb.c
                 ${FRF_TUSB}/common/tusb_fifo.c
@@ -434,6 +435,7 @@ if(FRF_USB_HOST)
                 ${FRF_TUSB}/class/hid/hid_host.c
                 ${FRF_TUSB}/class/msc/msc_host.c
                 ${FRF_TUSB}/class/midi/midi_host.c
+                ${FRF_TUSB}/class/audio/audio_host.c
                 ${FRF_TUSB}/portable/synopsys/dwc2/hcd_dwc2.c
                 ${FRF_TUSB}/portable/synopsys/dwc2/dwc2_common.c)
             target_include_directories(Emu68.elf PRIVATE
@@ -446,7 +448,7 @@ if(FRF_USB_HOST)
             endif()
             foreach(FRF_TINYUSB_SRC tusb.c common/tusb_fifo.c host/usbh.c
                     host/hub.c class/hid/hid_host.c class/msc/msc_host.c
-                    class/midi/midi_host.c
+                    class/midi/midi_host.c class/audio/audio_host.c
                     portable/synopsys/dwc2/hcd_dwc2.c
                     portable/synopsys/dwc2/dwc2_common.c)
                 set_property(SOURCE ${FRF_TUSB}/${FRF_TINYUSB_SRC} APPEND PROPERTY

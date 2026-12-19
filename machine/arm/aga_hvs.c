@@ -442,6 +442,50 @@ int aga_mbox_property(uint32_t *b, uint32_t bytes) { return mbox_call_on(b, byte
    (hundreds of ms) before the firmware answers */
 int aga_mbox_property_slow(uint32_t *b, uint32_t bytes) { return mbox_call_to(b, bytes, 1, 30); }
 
+/* 2W_Amiga: composite (SDTV) output. With no HDMI screen at power-on the Pi 3
+   / Zero 2 W firmware drives the TV DAC (VEC) instead. On VideoCore IV the VEC
+   and HDMI share pixel valve 2, fed by HVS channel 1 - the channel the AGA
+   plane already goes into - so the picture needs nothing new, only the shape:
+   a 4:3 tube, no EDID to say so. Recognised by what the firmware set up: no
+   EDID and a 720 wide SDTV raster (240/288 progressive, 480/576 interlaced).
+   cmdline.txt aga.composite / aga.nocomposite override it. Asked once, early
+   (bm_cfg_boot, before the picture is up), then remembered. */
+int aga_composite_force;                 /* 1 aga.composite, -1 aga.nocomposite */
+static int composite_state = -1;
+static uint32_t comp_storage[16] __attribute__((aligned(64)));
+int aga_composite(void)
+{
+    if (composite_state >= 0) return composite_state;
+    if (aga_composite_force) {
+        composite_state = aga_composite_force > 0;
+        kprintf("[AGA] composite %s by cmdline\n", composite_state ? "forced on" : "forced off");
+        return composite_state;
+    }
+    if (!AGA_PI3_BUILD) {
+        /* v1.40: the Pi 4 / 400 has no composite in Pi4000 (and HDMI is
+           always forced there) - a screen without EDID at 720x576 is HDMI */
+        composite_state = 0;
+        return 0;
+    }
+    uint32_t *b = comp_storage;
+    int c = 1;
+    b[c++] = 0;
+    b[c++] = LE32(0x40003); b[c++] = LE32(8); b[c++] = 0;   /* physical display size */
+    int pos = c;
+    b[c++] = 0; b[c++] = 0;
+    b[c++] = 0;
+    b[0] = LE32(c << 2);
+    uint32_t w = 0, h = 0;
+    if (mbox_call_on(b, sizeof comp_storage, 1) == 0) { w = LE32(b[pos]); h = LE32(b[pos + 1]); }
+    extern int get_edid_block(uint32_t block, uint8_t *out);
+    static uint8_t ed[128];
+    int edid = get_edid_block(0, ed) == 0 && ed[0] == 0x00 && ed[1] == 0xff;
+    composite_state = !edid && w == 720 && (h == 240 || h == 288 || h == 480 || h == 576);
+    kprintf("[AGA] display %ux%u, EDID %s: %s\n", w, h, edid ? "read" : "none",
+            composite_state ? "composite (TV out)" : "HDMI");
+    return composite_state;
+}
+
 /* Pi4000: everything about the ARM clock in one property call, through the
    same lock as every other mailbox user here. bm_clock_service (core 2) used
    Emu68's own FBReq calls, which neither take this lock nor check whose
@@ -765,6 +809,12 @@ int aga_video_init_at(uint8_t *fbmem_va, uintptr_t fbmem_phys)
             kprintf("[AGA] HVS: screen %ux%u cm, signal %ux%u%s\n", pw, ph, disp_w, disp_h,
                     phys_w ? " - correcting the aspect" : "");
         }
+        if (aga_composite()) {
+            /* 2W_Amiga: a TV - 4:3 glass whatever the raster (720 x 288 has
+               pixels twice as tall as wide, 720 x 576 near square) */
+            phys_w = 4; phys_h = 3;
+            kprintf("[AGA] HVS: composite %ux%u, 4:3 tube\n", disp_w, disp_h);
+        }
     }
 
     fit();
@@ -839,8 +889,15 @@ static void set_source(void);
    that 16:9 signal onto its panel. With the real shape known the picture is
    drawn wider in signal pixels and comes out 4:3 on the glass again. 0 =
    unknown or square pixels: nothing changes. (phys_w/phys_h: above) */
+static int faithful;
+static int faithful_rect(void);
 static void fit(void)
 {
+    if (faithful && faithful_rect()) {     /* 2W_Amiga: crop and plane both set there */
+        scale_x = (0x10000u * crop_w) / dst_w;
+        set_source();
+        return;
+    }
     uint32_t aw = disp_w - disp_w * (uint32_t)border_x / 100, ah = disp_h - disp_h * (uint32_t)border_y / 100;
     if (scale_mode == 2) {
         dst_w = aw;
@@ -902,6 +959,48 @@ static const uint16_t zoom_rect[3][4] = { { 0, 0, 800, 286 }, { 74, 10, 720, 272
    frames NTSC the same way. */
 static const uint16_t zoom_rect_ntsc[3][4] = { { 0, 0, 800, 237 }, { 74, 10, 720, 227 }, { 114, 18, 640, 200 } };
 static int zoom_mode, pos_x, pos_y;
+/* 2W_Amiga, composite only: the real Amiga's geometry on the TV. Every
+   Amiga line one TV line; the Amiga's own pixel clock against the VEC's
+   13.5 MHz (PAL hires 70.48 ns = 0.9515 TV pixels, NTSC 69.84 ns = 0.9429);
+   the standard screen's centre (frame column 434) on the TV's centre; frame
+   row 0 (VPOS 26) on its own TV line - the first visible line being 23 PAL
+   / 21 NTSC. As much of the frame as reaches the TV is shown, never cut to
+   640 x 256: the set's own overscan hides what a real one's would. Set by
+   default on a CRT (osd_disp_apply_once), left by any Size from the menu.
+   (faithful itself is declared above fit.) */
+static int faithful_rect(void)
+{
+    uint32_t tvl = frame_ntsc ? 240u : 288u, k = disp_h / tvl;
+    if (!disp_w || !k || k * tvl != disp_h) return 0;          /* not a TV raster */
+    uint32_t ratio = frame_ntsc ? 9429u : 9515u;                /* TV pixels per hires pixel, x 10000 */
+    uint32_t half = disp_w * 10000u / (2u * ratio);             /* hires pixels from centre to edge */
+    uint32_t left = half < 434u ? half : 434u, right = half < 366u ? half : 366u;
+    crop_x = (434u - left) & ~1u;
+    crop_w = ((434u + right) - crop_x) & ~7u;
+    uint32_t rows = frame_ntsc ? 237u : AGA_OUT_H;
+    uint32_t yoff = (26u - (frame_ntsc ? 21u : 23u)) * k;      /* frame row 0 below the first TV line */
+    uint32_t fit_rows = (disp_h - yoff) / k;
+    crop_y = 0;
+    crop_h = fit_rows < rows ? fit_rows : rows;
+    dst_w = (crop_w * ratio + 5000u) / 10000u;
+    if (dst_w > disp_w) dst_w = disp_w;
+    dst_h = crop_h * k;
+    uint32_t c = ((434u - crop_x) * ratio + 5000u) / 10000u;   /* TV pixels left of the centre */
+    dst_x = disp_w / 2u > c ? disp_w / 2u - c : 0u;
+    /* Measured on the user's BLUESKY set (2026-12-19): the picture sat 5-6
+       TV pixels left of where a real one sits - the Amiga's standard
+       screen is not quite centred in the line. ~0.4 us later; the frame's
+       right end that then passes the line's end is dropped. */
+    dst_x += 6u * disp_w / 720u;
+    if (dst_x + dst_w > disp_w) {
+        uint32_t over = dst_x + dst_w - disp_w;                 /* TV pixels */
+        uint32_t cut = (over * 10000u + ratio - 1u) / ratio;    /* hires pixels, rounded up */
+        crop_w = (crop_w - cut) & ~7u;
+        dst_w = (crop_w * ratio + 5000u) / 10000u;
+    }
+    dst_y = yoff;
+    return 1;
+}
 /* 3, Custom (1.114): the four edges the user cut off the frame, PAL's and
    NTSC's (aga_crop.h) - $58C0 / $5870 from agaboot's RTG Image. Position
    does not move it: the edges are where it lives. The crop screen (below)
@@ -935,6 +1034,8 @@ static void apply_crop(void)
         crop_auto_span(autow.x0, autow.x1, &cx, &cw);
         crop_x = (uint32_t)cx; crop_w = (uint32_t)cw;
         crop_y = (uint32_t)y0; crop_h = (uint32_t)(y1 - y0 + 1);
+    } else if (faithful && disp_w && faithful_rect()) {
+        /* 2W_Amiga: crop_* set there, with the plane */
     } else {
         int sz = zoom_mode > 2 ? 1 : zoom_mode, px = zoom_mode > 2 ? 0 : pos_x, py = zoom_mode > 2 ? 0 : pos_y;
         const uint16_t *z = (frame_ntsc ? zoom_rect_ntsc : zoom_rect)[sz];
@@ -1040,6 +1141,7 @@ void aga_video_set_zoom(int mode)
 {
     if (mode < 0 || mode > 4) mode = 0;
     zoom_mode = mode;
+    faithful = 0;                       /* 2W_Amiga: a Size chosen leaves the real geometry */
     apply_crop();
 }
 
@@ -2465,7 +2567,7 @@ static void osd_value_text(int item, char *buf)
         return;
     case OI_SHAPE:   s = shape_names[v >= 0 && v < 6 ? v : 0]; break;
     case OI_LOOK:    s = look_names[v >= 0 && v < 3 ? v : 1]; break;
-    case OI_SIZE:    s = size_names[v >= 0 && v < 5 ? v : 0]; break;
+    case OI_SIZE:    s = faithful ? "Real TV" : size_names[v >= 0 && v < 5 ? v : 0]; break;
     case OI_SCALE:   s = scale_names[v & 7]; break;
     case OI_SOFT_H: case OI_SOFT_V: {char *p=osd_num(buf,v);p[0]='%';p[1]=0;} return;
     case OI_BRIGHT:  { char *p = osd_num(buf, bright_pct[v >= 0 && v < 5 ? v : 0]); p[0] = '%'; p[1] = 0; } return;
@@ -3187,8 +3289,29 @@ static void osd_disp_apply_once(void)
     if (ok[BMD_SHAPE])   aga_video_set_scan_shape(v[BMD_SHAPE]);
     if (ok[BMD_MASK])    aga_video_set_mask(v[BMD_MASK]);
     if (ok[BMD_LOOK])    aga_video_set_look(v[BMD_LOOK]);
-    if (ok[BMD_SIZE])    aga_video_set_zoom(v[BMD_SIZE]);
-    if (ok[BMD_SCALE])   aga_video_set_scale(v[BMD_SCALE]);
+    if (aga_composite()) {
+        /* 2W_Amiga: on a CRT the real Amiga's geometry (faithful_rect):
+           its pixel clock, one Amiga line one TV line, the whole frame the
+           TV reaches. Only a saved Size Custom (the edges trimmed for one's
+           own set) replaces it at the start - any Size picked in F11 leaves
+           it until the next start. Saved Full/720/640 values came from the
+           HDMI side or from an older build and are not taken. */
+        if (ok[BMD_SIZE] && v[BMD_SIZE] == 3) {
+            aga_video_set_zoom(3);
+            aga_video_set_scale(ok[BMD_SCALE] ? v[BMD_SCALE] : 1);
+        } else {
+            aga_video_set_zoom(0);
+            aga_video_set_scale(1);
+            faithful = 1;
+            apply_crop();
+        }
+        kprintf("[AGA] composite: %s, frame %u,%u %ux%u -> plane %ux%u at %u,%u of %ux%u\n",
+                faithful ? "real Amiga geometry" : "Size Custom", crop_x, crop_y, crop_w, crop_h,
+                dst_w, dst_h, dst_x, dst_y, disp_w, disp_h);
+    } else {
+        if (ok[BMD_SIZE])  aga_video_set_zoom(v[BMD_SIZE]);
+        if (ok[BMD_SCALE]) aga_video_set_scale(v[BMD_SCALE]);
+    }
     if (ok[BMD_BRIGHT])  aga_brightness(v[BMD_BRIGHT]);
     if (ok[BMD_GAMMA])   aga_gamma(v[BMD_GAMMA]);
     if (ok[BMD_FLICKER]) aga_flickerfix(v[BMD_FLICKER]);

@@ -248,7 +248,8 @@ default applies.
 ## Hardware
 
 - **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W** – full support, sound also over the
-  headphone jack
+  headphone jack and USB sound cards; the Zero 2 W also on a TV over composite
+  ([notes](docs/ZERO2W-COMPOSITE-USB-AUDIO.md))
 - **Raspberry Pi 4 / 400** – their own kernel (chosen automatically): SD card,
   USB keyboard and mouse, Bluetooth controllers, WLAN, HDMI sound and USB sound
   cards; USB gamepads and USB sticks are not tested there yet

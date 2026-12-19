@@ -115,6 +115,7 @@ static void cpu_speed_apply(void)
 }
 static int    audio_jack = 1;   /* sound on the headphone jack (else HDMI) */
 static volatile int audio_usb;  /* v1.22: sound on a USB sound device (Pi 4/400) - when one is there */
+static int audio_chosen;        /* 2W_Amiga: bm-amiga.ini names the output (else audio_default) */
 static int    nfloppy = 4, nfloppy_boot = 4;   /* nr_floppies: drives connected */
 static int    hd_changed;       /* DH0-DH3 edited: takes effect at the next start */
 static int kbjoy_from_text(const char *t);
@@ -663,7 +664,26 @@ static int sync_hdmi(int ntsc)
     if (bm_fat_mount(1) == 0 && bm_fat_find("config.txt", &f) == 0 && f.size < 12000u) {
         uint32_t cap = f.size + 512u, len = f.size;
         char *t = bm_alloc(cap);
-        if (t && bm_fat_read(&f, t, f.size) == (int)f.size) {
+        extern int aga_composite(void);
+        int got = t && bm_fat_read(&f, t, f.size) == (int)f.size;
+        if (got && aga_composite()) {
+            /* 2W_Amiga: composite - the firmware's TV standard follows PAL/NTSC
+               the way the HDMI mode does below: sdtv_mode 18 PAL 288p <-> 16
+               NTSC 240p (2 <-> 0 when interlaced). The HDMI lines stay as
+               they are for the day HDMI is plugged in again. */
+            t[len] = 0;
+            int sd = kv_int(t, "sdtv_mode", -1);
+            int want_sd = (sd & 16) | (ntsc ? 0 : 2);
+            if (sd >= 0 && want_sd != sd) {
+                char b[12];
+                itoa_s(b, want_sd);
+                kv_set(t, &len, cap, "sdtv_mode", b);
+                if (bm_fat_rewrite(&f, t, len) == 0) {
+                    changed = 1;
+                    kprintf("[BM-CFG] config.txt: sdtv_mode %d -> %d (%s)\n", sd, want_sd, ntsc ? "NTSC" : "PAL");
+                }
+            }
+        } else if (got) {
             t[len] = 0;
             int grp = kv_int(t, "hdmi_group", 0), mode = kv_int(t, "hdmi_mode", 0);
             char cvt[40] = "", want_cvt[40] = "";
@@ -806,7 +826,7 @@ static void card_load(void)
         kv_get(ini_text, "pause", c, sizeof c);
         if (c[0]) pause_on = !(ieq(c, "off") || ieq(c, "0") || ieq(c, "false"));
         kv_get(ini_text, "audio", c, sizeof c);
-        if (c[0]) { audio_usb = ieq(c, "usb"); audio_jack = !ieq(c, "hdmi") && !audio_usb; }
+        if (c[0]) { audio_usb = ieq(c, "usb"); audio_jack = !ieq(c, "hdmi") && !audio_usb; audio_chosen = 1; }
         {   static const char *const k[7] = { "pad_fire", "pad_fire2", "pad_up", "pad_auto", "pad_rate", "pad_port", "kb_auto" };
             volatile int *v[7] = { &bm_pad_fire, &bm_pad_fire2, &bm_pad_up, &bm_pad_auto, &bm_pad_rate, &bm_pad_port1, &bm_kb_auto };
             for (int i = 0; i < 7; i++) {
@@ -890,6 +910,18 @@ void bm_cfg_boot(void)
         card_load();
     } else {
         kprintf("[BM-CFG] no SD access (%d) - built-in A4000 settings\n", sd_err);
+    }
+    if (!audio_chosen) {
+        /* 2W_Amiga: no output saved yet. On composite the TV has no HDMI
+           sound: a USB sound card (used once one is found). A Zero 2 W has
+           no headphone jack: HDMI. The Pi 3 keeps the jack. */
+        extern int aga_composite(void);
+        extern uint32_t frf_get_board_revision(void);
+        uint32_t rev = frf_get_board_revision();
+        int zero2w = (rev & (1u << 23)) && ((rev >> 4) & 0xffu) == 0x12u;
+        if (aga_composite()) { audio_usb = 1; audio_jack = 0; }
+        else if (zero2w)     { audio_jack = 0; }
+        kprintf("[BM-CFG] sound output (default): %s\n", audio_usb ? "USB" : audio_jack ? "jack" : "HDMI");
     }
 
     cur_cfg = -1;
