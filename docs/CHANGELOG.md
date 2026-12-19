@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## Next version
+
+- **Network share: reading big files no longer stalls:** A PC asks for several pieces of a file ahead. While Pi4000 was still sending one piece it refused the next requests, the network stack then dropped them, and the PC waited longer and longer before it sent them again: a copy from the Pi stood still for seconds or broke off. Now the requests are taken at once, and the PC is told how much room there is. Tested on Linux with the same source (lwIP and the SMB server on a virtual network card): 70 MB that broke off after 26 seconds take a good second. Not tested on a Pi yet.
+
 ## v1.40
 
 - **Pi Zero 2 W on a TV over composite, sound from a USB sound card, PC gameport sticks** (a contributed patch, notes in [docs/ZERO2W-COMPOSITE-USB-AUDIO.md](ZERO2W-COMPOSITE-USB-AUDIO.md)):
