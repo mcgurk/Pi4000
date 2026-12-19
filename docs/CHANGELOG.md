@@ -2,9 +2,13 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
-## Next version
+## v1.41
 
+- **Faster chipset core, the same picture** (contributed by **nobody** from the [English Amiga Board](https://eab.abime.net/), notes in [docs/CHIPSET-SPEED-NOTES.md](CHIPSET-SPEED-NOTES.md)): core 3 needs 20–37 % less work per frame on every Pi, with not a single pixel changed – checked with a differential test of 20,000 random screens against the old core (`tools/tests/chipset-speed/run.sh`). The beam position is published once per 8-colour-clock step instead of every clock, lores and hires lines without and with sprites have fast loops, only the planes a line fetched are cleared, idle clocks are skipped, and the bitplane fetch is inlined. While frame skip is on, a frame is now left out only when the last one was more than 2.5 ms late, instead of every other one: on a Zero 2 W Jim Power went from 25 to almost always 50 frames a second.
+- **Composite (Zero 2 W):** the picture sits 11 TV pixels further right instead of 6 (measured again on a real set), and the start picture fills the whole TV screen.
+- **Credits:** the Zero 2 W work of v1.40 (composite TV output, USB sound on the Pi 3 kernel, PC gameport sticks) came from **nobody** as well.
 - **Network share: reading big files no longer stalls:** A PC asks for several pieces of a file ahead. While Pi4000 was still sending one piece it refused the next requests, the network stack then dropped them, and the PC waited longer and longer before it sent them again: a copy from the Pi stood still for seconds or broke off. Now the requests are taken at once, and the PC is told how much room there is. Tested on Linux with the same source (lwIP and the SMB server on a virtual network card): 70 MB that broke off after 26 seconds take a good second. Not tested on a Pi yet.
+
 
 ## v1.40
 

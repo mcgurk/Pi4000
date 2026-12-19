@@ -987,11 +987,12 @@ static int faithful_rect(void)
     dst_h = crop_h * k;
     uint32_t c = ((434u - crop_x) * ratio + 5000u) / 10000u;   /* TV pixels left of the centre */
     dst_x = disp_w / 2u > c ? disp_w / 2u - c : 0u;
-    /* Measured on the user's BLUESKY set (2026-12-19): the picture sat 5-6
-       TV pixels left of where a real one sits - the Amiga's standard
-       screen is not quite centred in the line. ~0.4 us later; the frame's
-       right end that then passes the line's end is dropped. */
-    dst_x += 6u * disp_w / 720u;
+    /* Measured on the user's BLUESKY set (2026-12-19, two rounds: +6 then
+       4-5 more): centred, the picture sat ~11 TV pixels left of where a real
+       one sits - the Amiga's standard screen is not centred in the line.
+       ~0.8 us later; the frame's right end that then passes the line's end
+       is dropped. */
+    dst_x += 11u * disp_w / 720u;
     if (dst_x + dst_w > disp_w) {
         uint32_t over = dst_x + dst_w - disp_w;                 /* TV pixels */
         uint32_t cut = (over * 10000u + ratio - 1u) / ratio;    /* hires pixels, rounded up */

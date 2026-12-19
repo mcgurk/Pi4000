@@ -1,6 +1,6 @@
 # Pi4000 on a Pi Zero 2 W: composite CRT, USB audio, gameport joystick
 
-> Contributed notes, taken into Pi4000 v1.40 with the patch they describe.
+> Contributed by **nobody** from the [English Amiga Board](https://eab.abime.net/): notes taken into Pi4000 v1.40 with the patch they describe.
 > One change on the way in: `hdmi_force_hotplug=1` stays under `[pi3]` too, so
 > a Pi 3 keeps its forced HDMI and only the Zero 2 W (`[pi02]`) falls back to
 > composite. The composite detection is off in the Pi 4 kernel.
@@ -58,11 +58,11 @@ The plain Pi4000 Size modes did not look like a real Amiga on a TV. 720×272 fil
   - PAL: the plane starts 3 TV lines down and shows 285 of the 286 rows.
 - **Horizontal position:**
   - The standard screen's centre (frame column 434) is put on the TV's centre.
-  - It is then **shifted 6 TV pixels right**. That was measured on the test set: centred, the picture sat 5–6 px left of where a real Amiga's sits.
+  - It is then **shifted 11 TV pixels right** (~0.8 µs). That was measured on the test set in two rounds: centred, the picture sat about 11 px left of where a real Amiga's sits.
   - The part of the frame that runs past the end of the line is dropped.
 - **Width:** as much of the 800-wide frame as reaches the TV is shown, 744 hires px for PAL. The TV's own overscan then hides what it would hide on a real machine.
 
-Resulting PAL plane: about 708×570 at (6, 6) of 720×576. The standard 640×256 screen covers TV pixels ~61–670.
+Resulting PAL plane: about 708×570 at (11, 6) of 720×576. The standard 640×256 screen covers TV pixels ~66–675.
 
 `osd_disp_apply_once()`, on composite:
 - **Uses "Real TV" by default.** Saved Full/720/640 sizes are ignored at start, because they usually come from an HDMI session.
@@ -143,7 +143,7 @@ Digital pads (range < 16) and hats are unchanged.
 
 ## Still open / untested
 - NTSC (240p) geometry and NTSC sound were not tried on hardware.
-- The 6 px horizontal shift was measured on one TV only.
+- The 11 px horizontal shift was measured on one TV only.
 - 48 kHz-only USB sound cards behind a hub: see the 188-byte limit above.
 - The Pi 4 kernel was built but not tested with these changes. On the Pi 4, `hdmi_force_hotplug=1` stays under `[pi4]`.
 - Interlaced Amiga screens on 288p: see section 1.
@@ -164,4 +164,10 @@ machine/arm/aga_hvs.c                                         composite detectio
 machine/arm/aga_glue.h                                        declarations
 machine/arm/aga_hdmi.c                                        no HDMI retime on composite
 machine/arm/bm_cfg.c                                          sdtv_mode on PAL/NTSC, default sound output
+machine/arm/aga_glue.c                                        adaptive frame skip (see CHIPSET-SPEED-NOTES.md)
+machine/core/src/custom.c, playfield.c                        chipset speed-ups (see CHIPSET-SPEED-NOTES.md)
 ```
+
+## 4. Chipset speed-ups
+
+Described separately in [CHIPSET-SPEED-NOTES.md](CHIPSET-SPEED-NOTES.md), with their own patch `2W_Amiga-chipset-speed.patch` (also part of the combined patch). In short: 21-37% less chipset work per frame and pixel-identical output. Frame skip now leaves out only the frames it must. On a Zero 2 W, Jim Power went from every other frame skipped to almost always 50 fps.
