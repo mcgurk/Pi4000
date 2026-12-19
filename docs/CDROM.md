@@ -26,46 +26,43 @@ Audio tracks are listed in the disc's table of contents but are not played
 ## On the Amiga
 
 The drive is **unit 4 of `bmhd.device`** (DH0–DH3 are units 0–3). The Amiga
-needs a CD file system and a mount entry for it, as for any CD drive. Pi4000
-does not write onto your Amiga disks, so this is done once by you.
+needs a CD file system and a mount entry `CD0` for it, as for any CD drive.
+Pi4000 does not write onto your Amiga disks by itself, so this is done once
+by you – with a double-click.
 
-### AmigaOS 3.9 (and 3.5)
+### The easy way: the installer
 
-Its CD file system is already there (`L:CDFileSystem`), and so is the mount
-entry `CD0` in `SYS:Storage/DOSDrivers`, made for `scsi.device` unit 2.
+A new card has the folder **`amiga/hdd/cd-rom`** with everything needed
+(it is in this repository under [`image/hdd/cd-rom`](../image/hdd/cd-rom) too –
+copy it into `amiga/hdd` on older cards):
 
-1. Copy `SYS:Storage/DOSDrivers/CD0` and `CD0.info` to `DEVS:DOSDrivers`.
-2. Edit `DEVS:DOSDrivers/CD0` (e.g. `ed DEVS:DOSDrivers/CD0`) and change two
-   lines:
-   ```
-   Device = bmhd.device
-   Unit   = 4
-   ```
-   (If the icon has `DEVICE` / `UNIT` tool types, change those the same way.)
-3. Restart. `CD0:` appears on the Workbench once a disc is in.
+1. F11 → Drives → a free DH (e.g. DH1) → `[cd-rom]`, then Save (restarts).
+2. On the Workbench open the drive `cd-rom` and double-click **CD-ROM-Install**.
+3. Insert a disc: F11 → Drives → CD0. The CD shows up on the Workbench
+   under its own name.
 
-### AmigaOS 3.1 / 3.0
+The installer copies the CD file system **ODFileSystem** (by Stefan Reinauer,
+BSD licence; the 68020 build on a 68020 or better) to `L:`, the entry `CD0`
+with its icon to `DEVS:DOSDrivers` (an existing `CD0` is kept as
+`S:CD0.vor-Pi4000`) and mounts it. If an old `CD0` was mounted already –
+OS 3.9 has one for `scsi.device` unit 2 – it asks for a restart. Afterwards
+the DH drive can go back to "Off". Works with Workbench 3.0, 3.1, 3.2, 3.5
+and 3.9.
 
-3.1 has no CD file system of its own. Free ones from Aminet:
+### By hand
 
-- **ODFileSystem** (Aminet `disk/cdrom/ODFileSystem`), current: ISO 9660,
-  Rock Ridge, Joliet and more, Kickstart 2.04 and up
-- **AmiCDFS** (Aminet `disk/cdrom`), the classic one
+In a Shell, in the `cd-rom` drive (`cd cd-rom:`):
 
-1. Get the file system onto the Amiga, e.g. put it into a folder under
-   `amiga/hdd` (network share or file page) – the Amiga sees that folder as a
-   hard disk.
-2. Copy it to `L:`. For ODFileSystem the archive also has
-   `ODFileSystem020` for 68020 and up (fits Pi4000's 68040): copy that one as
-   `L:ODFileSystem`, so the name matches the mount entry below.
-3. Make the mount entry `DEVS:DOSDrivers/CD0` (e.g. `ed DEVS:DOSDrivers/CD0`)
-   with the text below (for AmiCDFS: its own name in `FileSystem`).
-4. Give it an icon, so it is mounted at every start: copy any icon of that
-   drawer, e.g. `copy DEVS:DOSDrivers/PIPE.info DEVS:DOSDrivers/CD0.info`.
-5. Restart, or type `Mount CD0:` in a Shell. With a disc in (F11 → Drives →
-   CD0), `CD0:` appears on the Workbench.
+```
+copy L/ODFileSystem020 L:ODFileSystem      ; on a 68000: L/ODFileSystem
+copy DOSDrivers/CD0 DEVS:DOSDrivers/
+copy DOSDrivers/CD0.info DEVS:DOSDrivers/
+mount DEVS:DOSDrivers/CD0
+```
 
-The mount entry:
+Move an existing `DEVS:DOSDrivers/CD0` (and `CD0.info`, whose tool types may
+name another device) out of the way first, then restart instead of mounting.
+The entry, as ODFileSystem's own sample with Pi4000's device:
 
 ```
 FileSystem     = L:ODFileSystem
@@ -74,19 +71,24 @@ Unit           = 4
 Flags          = 0
 Surfaces       = 1
 BlocksPerTrack = 1
-SectorSize     = 2048
+BlockSize      = 2048
 Reserved       = 0
 LowCyl         = 0
 HighCyl        = 0
-Buffers        = 32
-BufMemType     = 1
-StackSize      = 4096
+Buffers        = 20
+BufMemType     = 0
+StackSize      = 16384
 Priority       = 5
 GlobVec        = -1
-Mask           = 0x7FFFFFFE
-MaxTransfer    = 0x100000
+DosType        = 0x43443031
+ForceLoad      = 1
 Activate       = 1
 ```
+
+OS 3.9's own `L:CDFileSystem` works as well: in its `CD0` entry change only
+`Device = bmhd.device` and `Unit = 4` (and the `DEVICE`/`UNIT` tool types of
+`CD0.info`, if it has them). AmiCDFS and other CD file systems take the same
+two lines.
 
 ## What the drive does
 

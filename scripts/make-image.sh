@@ -250,6 +250,9 @@ if true; then
         mcopy -i "$D" "$TMPI/$subdir.txt" "$R/amiga/$subdir/_info.txt" 2>/dev/null || true
     done
     rm -rf "$TMPI"
+    # v1.42: amiga/hdd/cd-rom - CD file system, CD0 entry and an installer
+    # for the CD drive (not mounted: the user picks it as a DH drive once)
+    mcopy -s -i "$D" "$REPO_ROOT/image/hdd/cd-rom" "$R/amiga/hdd/" 2>/dev/null || true
 
     # AROS (frei, AROS Public License) als Kickstart; eigene ROMs legt der
     # Nutzer selbst in amiga/rom ab. Keine Commodore-ROMs im Image.

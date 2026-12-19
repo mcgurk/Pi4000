@@ -54,8 +54,8 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
 - A CD-ROM drive CD0 (v1.42): `.iso`, `.cue`/`.bin` images from `amiga/iso`,
   changed in the F11 menu at any time; the Amiga sees it as a SCSI CD drive
   (unit 4 of `bmhd.device`). The Amiga needs a CD file system for it, set up
-  once: OS 3.9 has one, Workbench 3.1 needs one from Aminet – the steps are
-  in [docs/CDROM.md](docs/CDROM.md)
+  once – the folder `amiga/hdd/cd-rom` has an installer to double-click,
+  see [docs/CDROM.md](docs/CDROM.md)
 - Data partition **exFAT** (drive PI4000, readable on a PC with Windows, macOS
   and Linux) – Pi4000 makes it by itself on the first start, across the whole card
 - Sound over the headphone jack (default, Pi 3), HDMI or – on Pi 4/400 – a USB
@@ -135,7 +135,7 @@ No Kickstart ROMs, no AmigaOS and no games are included.
 | `amiga/adf` | Floppy images (`.adf`), subfolders welcome |
 | `amiga/config` | `A4000.uae` – the Amiga's settings (your own WinUAE/Amiberry config can go in under this name) |
 | `amiga/hdf` | Hard disk images (`.hdf`), also one folder deeper |
-| `amiga/hdd` | Subfolders the Amiga sees as hard disks (read and write) |
+| `amiga/hdd` | Subfolders the Amiga sees as hard disks (read and write); `cd-rom` holds the installer for the CD drive |
 | `amiga/iso` | CD images for the CD drive CD0 (`.iso`, `.cue` with its `.bin`, `.bin`), also one folder deeper – see [docs/CDROM.md](docs/CDROM.md) |
 | `amiga/splash` | Your own start picture: `start.png` or `start.jpg` replaces the built-in picture at the start (scaled to fit, without distortion). Older cards: `amiga/startbild` still works |
 | `amiga/scr` | Screenshots: the **Print** key saves the HDMI picture here as `ShotNNN.png` (without menu and messages) |
@@ -296,6 +296,8 @@ Pi4000 stands on the shoulders of these projects:
 - **UAE / WinUAE** – Bernd Schmidt, Toni Wilen and the UAE authors
 - **TinyUSB** – Ha Thach and contributors (USB, MIT)
 - **EMU68AGA Bare Metal** – Future Retro Fusion (bare-metal integration)
+- **ODFileSystem** – Stefan Reinauer (CD file system in `amiga/hdd/cd-rom`,
+  BSD-2-Clause)
 
 Please support the original projects directly:
 [AGA-Storm](https://astair86.itch.io/aga-storm) ·
