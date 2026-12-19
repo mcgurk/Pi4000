@@ -43,7 +43,8 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   the right kernel by itself)
 - Settings in `amiga/config/A4000.uae` in WinUAE/Amiberry format
 - Kickstart from `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
-  also recognised by its contents
+  also recognised by its contents; Amiga Forever ROMs work when their
+  `rom.key` is in `amiga/rom` too
 - Up to 4 floppy drives, floppies from `amiga/adf` with subfolders, inserted
   with **F12** or **Ctrl + Tab**; whatever the Amiga writes to a floppy (saved
   games …) ends up in the `.adf` file
@@ -176,7 +177,7 @@ menu), **F11**/**F12** close at once. Held arrow keys repeat.
 | System | Kickstart, CPU (always 68040 JIT), CPU speed (full or like a real 68000 to 68060), Pi clock, measured clock and temperature, chipset AGA/ECS, video standard PAL/NTSC, Amiga reset |
 | Memory | Chip RAM, Fast RAM (Zorro III card, 128 MB), Emu68 RAM (the Pi's RAM, about 880 MB) – each free / total |
 | Display | Scanlines, shape, CRT mask, look, size, scale, brightness, gamma, flicker fixer, softening (Soft H/V), HDMI output |
-| Drives | Number of floppy drives, floppy turbo, hard disks DH0–DH3, make a new hard disk |
+| Drives | Number of floppy drives, floppy turbo, hard disks DH0–DH3, make a new hard disk (an .hdf or a folder) |
 | Controller | Amiga port, button mapping (fire, fire 2, jump), autofire, keyboard joystick, mouse speed |
 | Bluetooth | Search for controllers, pair, show paired ones |
 | WLAN | On/off, network (Enter: list of networks, then password), status, address of the file page, network share and its password |

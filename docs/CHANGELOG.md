@@ -2,6 +2,14 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.39
+
+- **Kickstart ROMs from Amiga Forever:** Cloanto's ROMs (e.g. `amiga-os-310-a4000.rom`) are encrypted: the file starts with `AMIROMTYPE1` and the ROM in it is mixed with the key file `rom.key` that Amiga Forever keeps next to them. Pi4000 did not even list them. Now it reads `rom.key` from `amiga/rom` and decodes such a ROM in memory when it starts; the file on the card stays as it is. Without `rom.key` the menu shows "ROM.KEY MISSING" and the log says what to copy; a key that does not fit is told apart too. WinUAE reads them the same way.
+
+- **A new hard disk can be a folder:** F11 → Drives → New hard disk has a last choice "Folder": Enter makes an empty folder `amiga/hdd/NeuN`, which DH0–DH3 can then pick right away.
+
+- **Screenshots without Pi4000's messages:** On a Pi 4 / 400 the menu and messages are painted into the Amiga's picture, so the message of one screenshot ("Screenshot: ShotNNN.png", shown for 3 seconds) was in the next one. Now Pi4000 paints nothing of its own for three frames before it takes the picture; the menu or message is gone for that moment only.
+
 ## v1.38
 
 - **Starting a system from a folder works (issue #4):** Workbench 3.1 and OS 3.9 in a folder of `amiga/hdd` stopped at the first command called through an assign: "C:SetPatch" or "C:Version not found", and the assigns seemed gone. AmigaDOS sends such a name in full ("C:SetPatch") together with the lock of the assigned directory (here C). Pi4000 went to the folder's top for every name with a colon and looked for `SetPatch` there. Now the part before the colon is skipped and the rest counts from the lock DOS sent; only a name that starts with a colon (":S/Startup-Sequence") or comes without a lock (a volume or device name) starts at the top. Found with a log from a Workbench 3.1 folder. The fix of v1.32 for this ("every lock knows its volume") was not the cause.

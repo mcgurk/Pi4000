@@ -2649,6 +2649,7 @@ static void osd_value_text(int item, char *buf)
         }
         if (st == 2) { while (*nm && p < buf + 20) *p++ = *nm++; t = osd_en() ? " made" : " angelegt"; while (*t) *p++ = *t++; *p = 0; return; }
         if (st < 0) { t = osd_en() ? "error " : "Fehler "; while (*t) *p++ = *t++; osd_num(p, -st); return; }
+        if (!mb) { t = osd_en() ? "Folder  Enter" : "Ordner  Enter"; while (*t) *p++ = *t++; *p = 0; return; }   /* v1.39 */
         p = osd_num(p, mb >= 1000 ? mb / 1000 : mb);
         t = mb >= 1000 ? " GB  Enter" : " MB  Enter";
         while (*t) *p++ = *t++;
@@ -3046,6 +3047,12 @@ static void osd_show(int level, int cat, int row)
 /* ---- toast: a short message over the Amiga picture (BMCA's OsdToast) ---- */
 static char toast_text[40];
 static uint64_t toast_until;
+/* v1.39: while a screenshot waits for its picture, nothing of Pi4000's own
+   (menu, message, HUD) is painted into the Amiga's frames - on a Pi 4 they
+   are painted into them, and the message of the last screenshot ended up in
+   the next one. osd_render_n counts the frames painted. */
+static volatile int osd_shot_hold;
+static volatile uint32_t osd_render_n;
 static void toast(const char *a, const char *b)
 {
     int n = 0;
@@ -4508,15 +4515,17 @@ int aga_video_osd_mask(int *x0, int *y0, int *x1, int *y1)
 {
     *x0 = osd_mask_x0; *y0 = osd_mask_y0; *x1 = osd_mask_x1; *y1 = osd_mask_y1;
     /* the menu closed (or it has its own plane): the chipset draws there again */
-    if (!(osd_open || toast_on()) || osd_plane_ok()) osd_mask_on = 0;
+    if (!(osd_open || toast_on()) || osd_plane_ok() || osd_shot_hold) osd_mask_on = 0;
     return osd_mask_on;
 }
 
 /* aga_video_present, core 3: HUD - and on a Pi 4 the menu too - into this frame */
 static void osd_render(uint32_t *dst, int woven)
 {
+    osd_render_n++;
     if (hud_on) hud_sample();
     else hud_fps_from = 0;
+    if (osd_shot_hold) return;                    /* v1.39: a screenshot is waiting for a clean frame */
     int menu = !osd_plane_ok() && (osd_open || toast_on());
     if (!hud_on && !menu && !diag_on) return;
     struct osd_fb f = { 0 };
@@ -5251,6 +5260,27 @@ static void rtg_build(uint32_t block, uint32_t phys, uint32_t w, uint32_t h, uin
    is; AGA: the shown part of the last frame, each line twice (a woven
    interlaced frame already has both fields). */
 void aga_osd_toast(const char *a, const char *b) { toast(a, b); }
+/* v1.39, core 2: a screenshot asks for a frame without menu and messages.
+   prepare: from now on nothing is painted in; ready: 1 once three frames
+   have gone by like that (an interlaced frame needs both fields, and the
+   chipset first takes the menu's rectangle back), or after 0.3 s when the
+   Amiga shows no pictures; release: as before. */
+static uint32_t shot_n0;
+static uint64_t shot_t0;
+void aga_shot_prepare(void)
+{
+    shot_n0 = osd_render_n;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(shot_t0));
+    __atomic_store_n(&osd_shot_hold, 1, __ATOMIC_RELEASE);
+}
+int aga_shot_ready(void)
+{
+    uint64_t t, f;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    return osd_render_n - shot_n0 >= 3u || t - shot_t0 > f * 3u / 10u;
+}
+void aga_shot_release(void) { __atomic_store_n(&osd_shot_hold, 0, __ATOMIC_RELEASE); }
 int aga_shot_grab(uint8_t **out, int *ow, int *oh)
 {
     extern void *tlsf;

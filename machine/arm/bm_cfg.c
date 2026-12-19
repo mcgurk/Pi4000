@@ -60,6 +60,7 @@ typedef struct {
     uint32_t size;
     int      ver, rev;    /* exec version / revision, 0 = unknown */
     int      aros;
+    int      enc;         /* v1.39: Amiga Forever ROM, needs amiga/rom/rom.key */
 } rom_t;
 
 /* system values as the menu edits them */
@@ -369,18 +370,46 @@ static int kick_effective(int k, const char *text)
 
 /* ---- loading from the card --------------------------------------------- */
 
+/* v1.39: rom.key from Amiga Forever, read once when amiga/rom is listed */
+#include "frf_romkey.h"
+static uint8_t *rom_key;
+static uint32_t rom_key_len;
+static int rom_key_cb(const bm_file_t *f, void *v)
+{
+    (void)v;
+    if (f->is_dir || !ieq(f->name, "rom.key") || rom_key || !f->size || f->size > 65536u) return 0;
+    rom_key = bm_alloc(f->size);
+    if (rom_key && bm_fat_read(f, rom_key, f->size) == (int)f->size) rom_key_len = f->size;
+    else { if (rom_key) bm_free(rom_key); rom_key = NULL; }
+    return 0;
+}
+
 struct list_ctx { int what; };
 static int rom_cb(const bm_file_t *f, void *v)
 {
     (void)v;
     if (f->is_dir || nrom >= ROM_MAX) return 0;
-    if (f->size != 262144u && f->size != 524288u && f->size != 1048576u && f->size != 2097152u) return 0;
+    uint8_t h[512 + ROMKEY_MAGIC_LEN];
+    int enc = 0;
+    if (romkey_rom_size(f->size) && bm_fat_read(f, h, sizeof h) == (int)sizeof h && romkey_is_encrypted(h, sizeof h))
+        enc = 1;                                  /* v1.39: Amiga Forever */
+    else if (f->size != 262144u && f->size != 524288u && f->size != 1048576u && f->size != 2097152u) return 0;
     rom_t *r = &roms[nrom];
     memset(r, 0, sizeof *r);
     scopy(r->file, f->name, sizeof r->file);
     r->size = f->size;
-    uint8_t h[512];
-    if (bm_fat_read(f, h, sizeof h) == (int)sizeof h) {
+    r->enc = enc;
+    if (enc) {
+        r->size = romkey_rom_size(f->size);
+        for (int i = 0; i < 512; i++) h[i] = h[i + ROMKEY_MAGIC_LEN];
+        romkey_decode(h, 512, 0, rom_key, rom_key_len);
+        if (!rom_key_len || !romkey_looks_like_kick(h)) {
+            kprintf("[BM-CFG] %s: Amiga Forever ROM, %s\n", r->file,
+                    !rom_key_len ? "rom.key is missing in amiga/rom" : "rom.key does not fit");
+            h[0] = 0;                             /* no header: the name decides below */
+        }
+    }
+    if (enc || bm_fat_read(f, h, 512) == 512) {
         int norm = h[2] == 0x4e && h[3] == 0xf9;         /* 0x11114EF9 / 0x11144EF9 */
         int sw   = h[2] == 0xf9 && h[3] == 0x4e;         /* byte-swapped dump       */
         if (h[0] == 0x11 && norm) { r->ver = h[12] << 8 | h[13]; r->rev = h[14] << 8 | h[15]; }
@@ -514,6 +543,23 @@ static int load_rom(int k)
     uint32_t sz = 0;
     rom_buf = load_file(p, &sz);
     if (!rom_buf) return -1;
+    if (roms[k].enc) {                            /* v1.39: Amiga Forever - decoded here, in memory only */
+        uint32_t rs = romkey_rom_size(sz);
+        if (!rs || !rom_key_len || !romkey_is_encrypted(rom_buf, sz)) {
+            kprintf("[BM-CFG] %s is an encrypted Amiga Forever ROM: copy rom.key from Amiga Forever into amiga/rom\n", roms[k].file);
+            bm_free(rom_buf); rom_buf = NULL;
+            return -1;
+        }
+        for (uint32_t i = 0; i < rs; i++) rom_buf[i] = rom_buf[i + ROMKEY_MAGIC_LEN];
+        romkey_decode(rom_buf, rs, 0, rom_key, rom_key_len);
+        if (!romkey_looks_like_kick(rom_buf)) {
+            kprintf("[BM-CFG] %s: decoded with rom.key, but it is no Kickstart - the key does not fit\n", roms[k].file);
+            bm_free(rom_buf); rom_buf = NULL;
+            return -1;
+        }
+        kprintf("[BM-CFG] %s: Amiga Forever ROM decoded with rom.key\n", roms[k].file);
+        sz = rs;
+    }
     bm_boot_rom = rom_buf;
     bm_boot_rom_size = sz;
     scopy(boot_rom_desc, roms[k].file, sizeof boot_rom_desc);
@@ -810,6 +856,7 @@ static void card_load(void)
     }
     /* files on the card replace the built-in texts of the same name */
     bm_fat_list("amiga/config", cfg_cb, NULL);
+    bm_fat_list("amiga/rom", rom_key_cb, NULL);   /* v1.39: rom.key first */
     bm_fat_list("amiga/rom", rom_cb, NULL);
     for (int i = 0; i < nrom; i++) {
         if (!roms[i].aros) continue;
@@ -1310,19 +1357,41 @@ int bm_flp_new_blank(void)
 /* Pi4000, F11 > Laufwerke > Neue Festplatte: an empty .hdf in amiga/hdf
    (NeuN.hdf), zeros, 8 MB a round on core 2 so nothing stands still for
    long. Then DHn picks it and AmigaOS formats it. */
-static const int hdfn_sizes[6] = { 50, 100, 250, 500, 1000, 2000 };
+/* v1.39: the last choice, 0, is a folder in amiga/hdd (NeuN) instead: a hard
+   disk that is a folder on the card, made at once. */
+#define HDFN_N 7
+static const int hdfn_sizes[HDFN_N] = { 50, 100, 250, 500, 1000, 2000, 0 };
 static int hdfn_i = 1;
 static volatile int hdfn_state;           /* 0 idle, 1 writing, 2 done, <0 error */
 static volatile uint32_t hdfn_done_mb;
 static bm_file_t hdfn_f;
 static char hdfn_name[24];
 int  bm_osd_hdfnew_mb(void) { return hdfn_sizes[hdfn_i]; }
-void bm_osd_hdfnew_step(int dir) { if (hdfn_state != 1) { hdfn_i = (hdfn_i + 6 + dir) % 6; hdfn_state = 0; } }
+void bm_osd_hdfnew_step(int dir) { if (hdfn_state != 1) { hdfn_i = (hdfn_i + HDFN_N + dir) % HDFN_N; hdfn_state = 0; } }
 int  bm_osd_hdfnew_state(uint32_t *done_mb, const char **name) { *done_mb = hdfn_done_mb; *name = hdfn_name; return hdfn_state; }
 void bm_osd_hdfnew_start(void)            /* core 3 (menu): the file; core 2 fills it */
 {
     if (hdfn_state == 1 || !sd_ok) return;
     bm_file_t d, f;
+    if (!hdfn_sizes[hdfn_i]) {                    /* v1.39: a folder as a hard disk */
+        if (bm_fat_find("amiga/hdd", &d) && bm_fat_create("amiga", "hdd", 1, &d)) { hdfn_state = -1; return; }
+        for (int n = 1; n < 1000; n++) {
+            char *q = hdfn_name;
+            const char *t = "Neu";
+            while (*t) *q++ = *t++;
+            q = itoa_s(q, n);
+            *q = 0;
+            char p[64];
+            path2(p, sizeof p, "amiga/hdd/", hdfn_name);
+            if (!bm_fat_find(p, &f)) continue;
+            if (bm_fat_create("amiga/hdd", hdfn_name, 1, &f)) { hdfn_state = -2; return; }
+            hdfn_state = 2; osd_hd_rescan_req = 1;
+            kprintf("[BM-CFG] neuer Festplatten-Ordner amiga/hdd/%s\n", hdfn_name);
+            return;
+        }
+        hdfn_state = -3;
+        return;
+    }
     if (bm_fat_find("amiga/hdf", &d) && bm_fat_create("amiga", "hdf", 1, &d)) { hdfn_state = -1; return; }
     for (int n = 1; n < 1000; n++) {
         char *q = hdfn_name;
@@ -1542,6 +1611,8 @@ void bm_osd_kick_text(char *buf, int n)
     } else if (msys.kick == -2 && eff != -2) {
         scopy(b, lang_en ? "AROS MISSING" : "AROS FEHLT", sizeof b);
     } else scopy(b, name, sizeof b);
+    if (eff >= 0 && roms[eff].enc && !rom_key_len)   /* v1.39: Amiga Forever ROM without its key */
+        scopy(b, lang_en ? "ROM.KEY MISSING" : "ROM.KEY FEHLT", sizeof b);
     scopy(buf, b, n);
 }
 
