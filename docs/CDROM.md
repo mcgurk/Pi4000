@@ -52,8 +52,20 @@ entry `CD0` in `SYS:Storage/DOSDrivers`, made for `scsi.device` unit 2.
   Rock Ridge, Joliet and more, Kickstart 2.04 and up
 - **AmiCDFS** (Aminet `disk/cdrom`), the classic one
 
-Copy the file system to `L:` and use this mount entry as
-`DEVS:DOSDrivers/CD0` (with the file system's own name in `FileSystem`):
+1. Get the file system onto the Amiga, e.g. put it into a folder under
+   `amiga/hdd` (network share or file page) – the Amiga sees that folder as a
+   hard disk.
+2. Copy it to `L:`. For ODFileSystem the archive also has
+   `ODFileSystem020` for 68020 and up (fits Pi4000's 68040): copy that one as
+   `L:ODFileSystem`, so the name matches the mount entry below.
+3. Make the mount entry `DEVS:DOSDrivers/CD0` (e.g. `ed DEVS:DOSDrivers/CD0`)
+   with the text below (for AmiCDFS: its own name in `FileSystem`).
+4. Give it an icon, so it is mounted at every start: copy any icon of that
+   drawer, e.g. `copy DEVS:DOSDrivers/PIPE.info DEVS:DOSDrivers/CD0.info`.
+5. Restart, or type `Mount CD0:` in a Shell. With a disc in (F11 → Drives →
+   CD0), `CD0:` appears on the Workbench.
+
+The mount entry:
 
 ```
 FileSystem     = L:ODFileSystem

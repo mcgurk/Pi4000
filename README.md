@@ -53,7 +53,9 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   (read and write); DH0 boots
 - A CD-ROM drive CD0 (v1.42): `.iso`, `.cue`/`.bin` images from `amiga/iso`,
   changed in the F11 menu at any time; the Amiga sees it as a SCSI CD drive
-  (unit 4 of `bmhd.device`) – see [docs/CDROM.md](docs/CDROM.md)
+  (unit 4 of `bmhd.device`). The Amiga needs a CD file system for it, set up
+  once: OS 3.9 has one, Workbench 3.1 needs one from Aminet – the steps are
+  in [docs/CDROM.md](docs/CDROM.md)
 - Data partition **exFAT** (drive PI4000, readable on a PC with Windows, macOS
   and Linux) – Pi4000 makes it by itself on the first start, across the whole card
 - Sound over the headphone jack (default, Pi 3), HDMI or – on Pi 4/400 – a USB
