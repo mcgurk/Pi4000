@@ -54,7 +54,7 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
 - A CD-ROM drive CD0 (v1.42): `.iso`, `.cue`/`.bin` images from `amiga/iso`,
   changed in the F11 menu at any time; the Amiga sees it as a SCSI CD drive
   (unit 4 of `bmhd.device`). The Amiga needs a CD file system for it, set up
-  once – the folder `amiga/hdd/cd-rom` has an installer to double-click,
+  once – the folder `amiga/hdd/tools/cd-rom` has an installer to double-click,
   see [docs/CDROM.md](docs/CDROM.md)
 - Data partition **exFAT** (drive PI4000, readable on a PC with Windows, macOS
   and Linux) – Pi4000 makes it by itself on the first start, across the whole card
@@ -78,11 +78,17 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   themselves on the next start
 - **WLAN** (F11 → WLAN): pick a network from the list, enter the password
   (WPA2), done. Then files can be uploaded from a PC, Mac, tablet or phone in the
-  browser to `amiga/rom`, `adf`, `hdf`, `hdd` and `config` (`http://pi4000.local`,
+  browser to `amiga/rom`, `adf`, `hdf`, `hdd`, `iso`, `config` and `scr` (`http://pi4000.local`,
   on Windows also `http://pi4000`, or the IP address from the menu). The Pi also
   appears as **PI4000** under "Network" in Windows Explorer and the Mac Finder:
   share `\\PI4000\amiga` (Mac: `smb://pi4000.local/amiga`), any user name,
   password `amiga`. The A4000's battery clock is set from the internet time
+- **Network for the Amiga** (v1.43): a network card **`uaenet.device`** (SANA-II,
+  same name as in WinUAE) that goes out through the Pi's WLAN – Pi4000 is the
+  router (DHCP, Amiga 10.0.2.15, like WinUAE's slirp). Web, FTP, mail, IRC,
+  `ping` from the Amiga. The folder `amiga/hdd/tools/wifi` has an installer to
+  double-click: on OS 3.2 it sets up Roadshow, on OS 3.1/3.9 it installs the
+  free TCP/IP stack AmiTCP_NG; see [docs/NETWORK.md](docs/NETWORK.md)
 - RTG (Picasso96) with the built-in graphics card **uaegfx** (like WinUAE):
   install Picasso96, choose "uaegfx", done – modes up to 1920x1080 in 8, 16 and
   32 bit, with a hardware mouse pointer (Pi 4/400). Picasso96 does not start next to
@@ -135,7 +141,7 @@ No Kickstart ROMs, no AmigaOS and no games are included.
 | `amiga/adf` | Floppy images (`.adf`), subfolders welcome |
 | `amiga/config` | `A4000.uae` – the Amiga's settings (your own WinUAE/Amiberry config can go in under this name) |
 | `amiga/hdf` | Hard disk images (`.hdf`), also one folder deeper |
-| `amiga/hdd` | Subfolders the Amiga sees as hard disks (read and write); `cd-rom` holds the installer for the CD drive |
+| `amiga/hdd` | Subfolders the Amiga sees as hard disks (read and write); `tools` holds the installers for the CD drive (`cd-rom`) and the network (`wifi`) |
 | `amiga/iso` | CD images for the CD drive CD0 (`.iso`, `.cue` with its `.bin`, `.bin`), also one folder deeper – see [docs/CDROM.md](docs/CDROM.md) |
 | `amiga/splash` | Your own start picture: `start.png` or `start.jpg` replaces the built-in picture at the start (scaled to fit, without distortion). Older cards: `amiga/startbild` still works |
 | `amiga/scr` | Screenshots: the **Print** key saves the HDMI picture here as `ShotNNN.png` (without menu and messages); also on the network share and the file page |
@@ -296,8 +302,10 @@ Pi4000 stands on the shoulders of these projects:
 - **UAE / WinUAE** – Bernd Schmidt, Toni Wilen and the UAE authors
 - **TinyUSB** – Ha Thach and contributors (USB, MIT)
 - **EMU68AGA Bare Metal** – Future Retro Fusion (bare-metal integration)
-- **ODFileSystem** – Stefan Reinauer (CD file system in `amiga/hdd/cd-rom`,
+- **ODFileSystem** – Stefan Reinauer (CD file system in `amiga/hdd/tools/cd-rom`,
   BSD-2-Clause)
+- **AmiTCP_NG** – Andy Taylor (MW0MWZ), based on AmiTCP/IP 3.0b2 by the AmiTCP/IP
+  Group (TCP/IP stack in `amiga/hdd/tools/wifi`, unchanged, with source, GPL-2.0)
 
 Please support the original projects directly:
 [AGA-Storm](https://astair86.itch.io/aga-storm) ·

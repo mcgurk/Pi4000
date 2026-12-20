@@ -10,9 +10,9 @@ und einen Eintrag CD0. Beides ist in diesem Ordner.
 
 SO GEHT'S
 ---------
-1. Diesen Ordner als Laufwerk einbinden: F11 -> Laufwerke -> DH1 (oder
-   ein freies DH) -> [cd-rom], dann Speichern (Neustart).
-2. Auf der Workbench das Laufwerk "cd-rom" oeffnen.
+1. Den Ordner "tools" als Laufwerk einbinden: F11 -> Laufwerke -> DH1
+   (oder ein freies DH) -> [tools], dann Speichern (Neustart).
+2. Auf der Workbench das Laufwerk "tools" oeffnen, darin "cd-rom".
 3. Doppelklick auf "CD-ROM-Install". Fertig.
 4. Disc einlegen: F11 -> Laufwerke -> CD0. Die CD erscheint mit ihrem
    eigenen Namen auf der Workbench.
@@ -20,7 +20,7 @@ Danach kann das DH-Laufwerk wieder auf "Aus".
 
 FUER BASTLER: VON HAND
 ----------------------
-In der Shell, im Ordner dieses Laufwerks (cd cd-rom:):
+In der Shell, in diesem Ordner (cd tools:cd-rom):
   copy L/ODFileSystem020 L:ODFileSystem      (68000: L/ODFileSystem)
   copy DOSDrivers/CD0 DEVS:DOSDrivers/
   copy DOSDrivers/CD0.info DEVS:DOSDrivers/

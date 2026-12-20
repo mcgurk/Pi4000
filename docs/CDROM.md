@@ -32,12 +32,14 @@ by you – with a double-click.
 
 ### The easy way: the installer
 
-A new card has the folder **`amiga/hdd/cd-rom`** with everything needed
-(it is in this repository under [`image/hdd/cd-rom`](../image/hdd/cd-rom) too –
-copy it into `amiga/hdd` on older cards):
+A new card has the folder **`amiga/hdd/tools/cd-rom`** with everything needed
+(it is in this repository under [`image/hdd/tools`](../image/hdd/tools) too –
+copy the folder `tools` into `amiga/hdd` on older cards; v1.42 had it as
+`amiga/hdd/cd-rom`):
 
-1. F11 → Drives → a free DH (e.g. DH1) → `[cd-rom]`, then Save (restarts).
-2. On the Workbench open the drive `cd-rom` and double-click **CD-ROM-Install**.
+1. F11 → Drives → a free DH (e.g. DH1) → `[tools]`, then Save (restarts).
+2. On the Workbench open the drive `tools`, in it `cd-rom`, and double-click
+   **CD-ROM-Install**.
 3. Insert a disc: F11 → Drives → CD0. The CD shows up on the Workbench
    under its own name.
 
@@ -52,7 +54,7 @@ and 3.9.
 
 ### By hand
 
-In a Shell, in the `cd-rom` drive (`cd cd-rom:`):
+In a Shell, in that folder (`cd tools:cd-rom`):
 
 ```
 copy L/ODFileSystem020 L:ODFileSystem      ; on a 68000: L/ODFileSystem

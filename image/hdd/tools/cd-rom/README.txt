@@ -10,9 +10,9 @@ Both are in this folder.
 
 HOW TO
 ------
-1. Make this folder a drive: F11 -> Drives -> DH1 (or a free DH) ->
-   [cd-rom], then Save (restarts).
-2. On the Workbench, open the drive "cd-rom".
+1. Make the folder "tools" a drive: F11 -> Drives -> DH1 (or a free DH)
+   -> [tools], then Save (restarts).
+2. On the Workbench, open the drive "tools", in it "cd-rom".
 3. Double-click "CD-ROM-Install". Done.
 4. Insert a disc: F11 -> Drives -> CD0. The CD shows up on the Workbench
    under its own name.
@@ -20,7 +20,7 @@ Afterwards the DH drive can go back to "Off".
 
 FOR NERDS: BY HAND
 ------------------
-In a Shell, in this drive (cd cd-rom:):
+In a Shell, in this folder (cd tools:cd-rom):
   copy L/ODFileSystem020 L:ODFileSystem      (68000: L/ODFileSystem)
   copy DOSDrivers/CD0 DEVS:DOSDrivers/
   copy DOSDrivers/CD0.info DEVS:DOSDrivers/

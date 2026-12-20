@@ -282,6 +282,14 @@ int main(int argc, char **argv)
     run_soft();
     { const uint8_t *a = mem + BUFR; check(replied(IOR) && g16(a + 6) == 2 && a[8] == 0x52 && g32(a + 14) == 0x0A000202, "ARP: Gateway 10.0.2.2 antwortet"); }
 
+    /* an address probe for the Amiga's own address (sender 0.0.0.0): no answer */
+    amiga_read(IOR, 0x0806);
+    { uint8_t a[28] = {0}; p16(a, 1); p16(a + 2, 0x0800); a[4] = 6; a[5] = 4; p16(a + 6, 1); memcpy(a + 8, mac, 6); p32(a + 14, 0); p32(a + 24, 0x0A00020F);
+      amiga_send(0x0806, bc, a, 28, 17); }
+    run_soft();
+    check(!replied(IOR), "ARP-Probe fuer 10.0.2.15: keine Antwort (kein Adresskonflikt)");
+    { uint32_t rr[16]; memcpy(rr, R0, sizeof rr); rr[9] = IOR; rr[14] = devbase; call("AbortIO", devvec(-36), rr); }
+
     /* UDP out and back */
     uint8_t gw[6] = { 0x52, 0x54, 0x00, 0x12, 0x35, 0x02 };
     amiga_read(IOR, 0x0800);

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Pi4000: the folder amiga/hdd/cd-rom of the image - everything the Amiga
+"""Pi4000: the folder amiga/hdd/tools/cd-rom of the image - everything the Amiga
 needs for the CD drive CD0, with an installer to double-click.
 
-    make_folder.py ODFS_DIR OUT_DIR
+    make_folder.py ODFS_DIR OUT_DIR          (OUT_DIR: image/hdd/tools)
 
 ODFS_DIR holds ODFileSystem, ODFileSystem020, README.md (from
 ODFileSystem.lha, BSD-2-Clause, Stefan Reinauer) and LICENSE (from its
@@ -219,9 +219,9 @@ und einen Eintrag CD0. Beides ist in diesem Ordner.
 
 SO GEHT'S
 ---------
-1. Diesen Ordner als Laufwerk einbinden: F11 -> Laufwerke -> DH1 (oder
-   ein freies DH) -> [cd-rom], dann Speichern (Neustart).
-2. Auf der Workbench das Laufwerk "cd-rom" oeffnen.
+1. Den Ordner "tools" als Laufwerk einbinden: F11 -> Laufwerke -> DH1
+   (oder ein freies DH) -> [tools], dann Speichern (Neustart).
+2. Auf der Workbench das Laufwerk "tools" oeffnen, darin "cd-rom".
 3. Doppelklick auf "CD-ROM-Install". Fertig.
 4. Disc einlegen: F11 -> Laufwerke -> CD0. Die CD erscheint mit ihrem
    eigenen Namen auf der Workbench.
@@ -229,7 +229,7 @@ Danach kann das DH-Laufwerk wieder auf "Aus".
 
 FUER BASTLER: VON HAND
 ----------------------
-In der Shell, im Ordner dieses Laufwerks (cd cd-rom:):
+In der Shell, in diesem Ordner (cd tools:cd-rom):
   copy L/ODFileSystem020 L:ODFileSystem      (68000: L/ODFileSystem)
   copy DOSDrivers/CD0 DEVS:DOSDrivers/
   copy DOSDrivers/CD0.info DEVS:DOSDrivers/
@@ -264,9 +264,9 @@ Both are in this folder.
 
 HOW TO
 ------
-1. Make this folder a drive: F11 -> Drives -> DH1 (or a free DH) ->
-   [cd-rom], then Save (restarts).
-2. On the Workbench, open the drive "cd-rom".
+1. Make the folder "tools" a drive: F11 -> Drives -> DH1 (or a free DH)
+   -> [tools], then Save (restarts).
+2. On the Workbench, open the drive "tools", in it "cd-rom".
 3. Double-click "CD-ROM-Install". Done.
 4. Insert a disc: F11 -> Drives -> CD0. The CD shows up on the Workbench
    under its own name.
@@ -274,7 +274,7 @@ Afterwards the DH drive can go back to "Off".
 
 FOR NERDS: BY HAND
 ------------------
-In a Shell, in this drive (cd cd-rom:):
+In a Shell, in this folder (cd tools:cd-rom):
   copy L/ODFileSystem020 L:ODFileSystem      (68000: L/ODFileSystem)
   copy DOSDrivers/CD0 DEVS:DOSDrivers/
   copy DOSDrivers/CD0.info DEVS:DOSDrivers/

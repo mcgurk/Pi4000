@@ -916,6 +916,8 @@ void bm_net_service(void)
     static int booted;
     static uint32_t t0;
     uint32_t t = bm_wlan_ms();
+    { extern void bm_anet_poll(void); bm_anet_poll(); }   /* v1.43: the Amiga's frames - from the start,
+                                                            so its DHCP is answered at once (no WLAN needed) */
     if (!booted) {
         if (!t0) t0 = t ? t : 1;
         if (t - t0 < 9000 || !bm_osd_sd_ok()) return;           /* after the start's own card work */
@@ -929,7 +931,6 @@ void bm_net_service(void)
     }
     if (cfg_dirty) { cfg_dirty = 0; cfg_write(); }
     bm_wlan_service();
-    { extern void bm_anet_poll(void); bm_anet_poll(); }   /* v1.43: the Amiga's frames */
     if (bm_wlan_state() == BM_WLAN_OFF && !lwip_up) return;
     if (!lwip_up) {
         lwip_init();

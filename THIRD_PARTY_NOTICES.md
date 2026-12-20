@@ -132,7 +132,7 @@ The recommended up-case table from Microsoft's exFAT specification
 making the data partition. The table is a pure mapping of Unicode characters to
 their capital letters (checksum 0xE619D30D).
 
-## ODFileSystem (`image/hdd/cd-rom/L`, in the image `amiga/hdd/cd-rom`)
+## ODFileSystem (`image/hdd/tools/cd-rom/L`, in the image `amiga/hdd/tools/cd-rom`)
 
 CD file system for AmigaOS by Stefan Reinauer, version 1.0.0-rc1, the
 binaries `ODFileSystem` and `ODFileSystem020` from `ODFileSystem.lha`
@@ -168,3 +168,19 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## AmiTCP_NG (`image/hdd/tools/wifi/AmiTCP_NG`, in the image `amiga/hdd/tools/wifi/AmiTCP_NG`)
+
+TCP/IP stack for AmigaOS (bsdsocket.library and commands), version 4.1.8,
+by Andy Taylor (MW0MWZ), based on AmiTCP/IP 3.0b2 (the AmiTCP/IP Group) and
+4.4BSD-Lite networking code. https://github.com/MW0MWZ/AmiTCP_NG
+
+Licence: GNU General Public License version 2 – the full text is next to the
+program as `AmiTCP_NG/COPYING`, the copyright notices as
+`AmiTCP_NG/COPYRIGHTS`. The release archive `AmiTCP_NG-v4.1.8.lha` is shipped
+unpacked and **unchanged**; its complete source (the repository at tag
+`v4.1.8`) is shipped with it as `AmiTCP_NG/Source/AmiTCP_NG-4.1.8-src.tar.gz`.
+It is a separate program: Pi4000 only copies it onto the card, and the Amiga
+installs it when the user double-clicks `WiFi-Install`. Pi4000's own files
+in that folder (`WiFi-Install`, `NetInterfaces/uaenet`, `Startup/`, the
+read-mes and icons) are part of Pi4000.

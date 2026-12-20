@@ -293,8 +293,10 @@ static void arp(const uint8_t *e, uint32_t n)
 {
     if (n < 42 || rd16(e + 14) != 1 || rd16(e + 16) != 0x0800 || rd16(e + 20) != 1) return;
     uint32_t spa = rd32(e + 28), tpa = rd32(e + 38);
-    if ((tpa & NETMASK) != (GW_IP & NETMASK) || tpa == spa) return;   /* not ours, or a probe of itself */
+    if ((tpa & NETMASK) != (GW_IP & NETMASK) || tpa == spa) return;   /* not ours, or an announcement */
+    if (spa == 0) return;          /* an address probe (RFC 5227): answering it would be a conflict */
     if ((spa & NETMASK) == (GW_IP & NETMASK)) guest_ip = spa;
+    if (tpa == guest_ip) return;   /* the Amiga's own address is the Amiga's */
     memcpy(guest_mac, e + 22, 6);
     uint8_t r[42];
     memcpy(r, e + 6, 6); memcpy(r + 6, gw_mac, 6); wr16(r + 12, 0x0806);

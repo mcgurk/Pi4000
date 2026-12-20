@@ -243,16 +243,17 @@ if true; then
     printf 'A4000.uae: the Amiga'"'"'s settings (68040, AGA).\r\nYour own WinUAE/Amiberry config can go here under this name.\r\n' > "$TMPI/config.txt"
     printf 'Hard disk images (.hdf)\r\n' > "$TMPI/hdf.txt"
     printf 'Folders the Amiga sees as hard disks: make a folder here.\r\n' > "$TMPI/hdd.txt"
-    printf 'CD images (.iso, .cue with its .bin, .bin) for the CD drive CD0.\r\nF11 -> Drives -> CD0 puts one in. The Amiga needs a CD file system\r\nand a mountlist for it: see docs/CDROM.md on GitHub.\r\n' > "$TMPI/iso.txt"
+    printf 'CD images (.iso, .cue with its .bin, .bin) for the CD drive CD0.\r\nF11 -> Drives -> CD0 puts one in. The Amiga needs a CD file system\r\nand a mountlist for it: amiga/hdd/tools/cd-rom has both.\r\n' > "$TMPI/iso.txt"
     printf 'Your own start picture: put start.png or start.jpg here.\r\nIt replaces the built-in picture at the start and is scaled\r\nto the screen (without distortion). Delete it to get the\r\nbuilt-in picture back. 16 megapixels at most.\r\n' > "$TMPI/splash.txt"
     printf 'Screenshots: the Print key saves the HDMI picture here\r\nas ShotNNN.png (without menu and messages).\r\n' > "$TMPI/scr.txt"
     for subdir in rom adf config hdf hdd iso splash scr; do
         mcopy -i "$D" "$TMPI/$subdir.txt" "$R/amiga/$subdir/_info.txt" 2>/dev/null || true
     done
     rm -rf "$TMPI"
-    # v1.42: amiga/hdd/cd-rom - CD file system, CD0 entry and an installer
-    # for the CD drive (not mounted: the user picks it as a DH drive once)
-    mcopy -s -i "$D" "$REPO_ROOT/image/hdd/cd-rom" "$R/amiga/hdd/" 2>/dev/null || true
+    # v1.43: amiga/hdd/tools - installers to double-click on the Amiga:
+    # cd-rom (CD file system + CD0 entry, v1.42) and wifi (network over the
+    # Pi's WLAN, AmiTCP_NG). Not mounted: the user picks [tools] as a DH drive.
+    mcopy -s -i "$D" "$REPO_ROOT/image/hdd/tools" "$R/amiga/hdd/" || die "amiga/hdd/tools"
 
     # AROS (frei, AROS Public License) als Kickstart; eigene ROMs legt der
     # Nutzer selbst in amiga/rom ab. Keine Commodore-ROMs im Image.
