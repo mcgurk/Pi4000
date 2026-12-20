@@ -9,6 +9,10 @@
   files comes from the Amiga's clock. AmigaOS cannot open files over 4 GB in a
   folder (as an `.hdf` it works).
 - **Sound over the headphone jack:** only on the Pi 3.
+- **Kickstart 3.2 (47.96, the first 3.2 release):** stops right after the
+  Zorro III Fast RAM is set up – black screen, no reaction (also not to
+  Ctrl-Amiga-Amiga). Please use Kickstart 3.2.1 or newer; 3.2.3 boots fine,
+  as do 1.3 and 3.1.
 - **WLAN (since v1.28, new):** only WPA2-Personal (password) and open networks,
   no pure WPA3 and no WPA2-Enterprise. The Pi 3B uses the 2.4 GHz band only.
   Hidden networks do not appear in the list. The password is stored in plain

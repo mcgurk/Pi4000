@@ -5,6 +5,7 @@ Newest version at the top. Each section can be copied as it is into the text of 
 ## v1.44
 
 - **Right Ctrl as the right Amiga key** (F11 → System → Right Ctrl: Ctrl / Right Amiga): for keyboards without a right Windows key, such as the Pi 400's – many programs have their shortcuts on Right-Amiga. Off by default; saved in `bm-amiga.ini` as `rctrl=amiga` / `rctrl=ctrl`. The left Ctrl stays Ctrl (the A4000's own keyboard has only one Ctrl key). With it on, **Ctrl + left Windows + right Ctrl** is the Amiga reset as well. A key released after the setting changed is released where it was pressed (no key left held). In the help page Keys too.
+- **Known issues:** Kickstart 3.2 in its first release (47.96) stops right after the Zorro III Fast RAM; 3.2.1 and newer (3.2.3 tested), 1.3 and 3.1 boot. Entered in KNOWN_ISSUES.md with the workaround.
 
 ## v1.43
 
