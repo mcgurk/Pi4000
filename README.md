@@ -307,6 +307,11 @@ Please support the original projects directly:
 Special thanks to **Gennaro gtv3000** for kernel and joypad tests during the
 EMU68AGA development.
 
+Special thanks to **nobody** from the [English Amiga Board](https://eab.abime.net/)
+for the [faster chipset core](docs/CHIPSET-SPEED-NOTES.md) and the
+[Pi Zero 2 W work](docs/ZERO2W-COMPOSITE-USB-AUDIO.md): composite TV output,
+USB sound and PC gameport sticks.
+
 All licences and notices of the original projects are kept: see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [LICENSE-FRF.md](LICENSE-FRF.md),
 `machine/COPYING`, `machine/MPL-2.0.txt` and the headers of the source files.
