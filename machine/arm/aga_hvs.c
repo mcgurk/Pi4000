@@ -4054,7 +4054,11 @@ static void pick_draw(const struct osd_fb *f)
     int n = pick_n(), cur = pick_get();
     int visible = n < 12 ? n : 12;
     int first = osd_pick_row >= visible ? osd_pick_row - visible + 1 : 0;
-    int w = 34 * OSD_CW + 16, h = (visible + 4) * OSD_CH + 14;
+    /* v1.43: wider (48 characters), and a long name is shortened in the
+       middle ("ProTracker-Simp...RTG.hdf") instead of running out of the
+       window over the menu behind it */
+    int w = 48 * OSD_CW + 16, h = (visible + 4) * OSD_CH + 14;
+    if (w > f->w - 16) w = f->w - 16;
     int x = f->x0 + (f->w - w) / 2, y = f->y0 + (f->h - h) / 2;
     if (x < f->x0) x = f->x0;
     if (y < f->y0) y = f->y0;
@@ -4072,8 +4076,20 @@ static void pick_draw(const struct osd_fb *f)
     osd_fill(f, x + 8, y + OSD_CH + 4, w - 16, 1, orange);
     for (int j = 0; j < visible; j++) {
         int i = first + j, ly = y + 4 + (j + 2) * OSD_CH;
-        char v[40];
-        pick_text(i, v + 2, 36);
+        char v[136], full[128];
+        pick_text(i, full, sizeof full);
+        int room = (w - 20) / OSD_CW - 4;                   /* "* " in front, the scroll mark behind */
+        if (room < 8) room = 8;
+        if (room > (int)sizeof v - 3) room = (int)sizeof v - 3;
+        int l = osd_len(full), m = 2;
+        if (l <= room) { for (int q = 0; q < l; q++) v[m++] = full[q]; }
+        else {
+            int tail = full[0] == '[' ? 4 : 8, head = room - 3 - tail;   /* the end stays: ".hdf", "]" */
+            for (int q = 0; q < head; q++) v[m++] = full[q];
+            v[m++] = '.'; v[m++] = '.'; v[m++] = '.';
+            for (int q = l - tail; q < l; q++) v[m++] = full[q];
+        }
+        v[m] = 0;
         v[0] = i == cur ? '*' : ' ';
         v[1] = ' ';
         int sel = i == osd_pick_row;
