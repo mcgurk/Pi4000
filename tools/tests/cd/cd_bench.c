@@ -18,7 +18,7 @@ extern FILE *sd_img;
 void *tlsf;
 
 #define MEMSZ   (32u << 20)
-#define EXEC    0x8000u
+#define EXEC    0x10000u
 #define STOPPC  0x7000u
 #define LOADAT  0x100000u
 #define PAGE    0x200000u

@@ -949,6 +949,7 @@ static APTR boot_board(struct Library *eb)
 
 /* rtg.c: the built-in Picasso96 card, uaegfx.card */
 void rtg_install(volatile struct bmhd_shared *m);
+void net_install(volatile struct bmhd_shared *m);
 
 struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
 {
@@ -976,6 +977,7 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
     d->mb->reserved[2] = 0;          /* v1.31: Forbid() until the kernel says AmigaOS is up */
     d->cd_seen = d->cd_ua = d->mb->cd.changes;   /* v1.42: the disc in at power-on is no change */
     rtg_install(d->mb);              /* uaegfx.card (rtg.c), before the drives */
+    net_install(d->mb);              /* v1.43: uaenet.device (net.c) */
     ULONG n = d->mb->units;
     dbg("[BMHD] page at "); dbg_hex(page); dbg(", units "); dbg_hex(n); dbg("\n");
     if (!n) { d->mb->reserved[1] = 0x8000u; return d; }

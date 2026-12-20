@@ -190,6 +190,8 @@ static void eth_in(const uint8_t *d, uint32_t n)
 {
     if (!nif_added) return;
     if (log_in > 0) { log_in--; frame_log("in ", d, n); }
+    { extern int bm_anet_from_wlan(const uint8_t *eth, uint32_t n);   /* v1.43: answers for the Amiga */
+      if (bm_anet_from_wlan(d, n)) return; }
     struct pbuf *p = pbuf_alloc(PBUF_RAW, (u16_t)n, PBUF_POOL);
     if (!p) return;
     pbuf_take(p, d, (u16_t)n);
@@ -265,6 +267,13 @@ static void link_apply(int up)
         netif_set_down(&nif);
         kprintf("[NET] link down\n");
     }
+}
+
+/* v1.43 (bm_anet.c): the WLAN interface, while it has an address */
+struct netif *bm_net_nif(void)
+{
+    if (!nif_added || !link_is_up || ip4_addr_isany_val(*netif_ip4_addr(&nif))) return 0;
+    return &nif;
 }
 
 int bm_net_ip(char *out)
@@ -920,6 +929,7 @@ void bm_net_service(void)
     }
     if (cfg_dirty) { cfg_dirty = 0; cfg_write(); }
     bm_wlan_service();
+    { extern void bm_anet_poll(void); bm_anet_poll(); }   /* v1.43: the Amiga's frames */
     if (bm_wlan_state() == BM_WLAN_OFF && !lwip_up) return;
     if (!lwip_up) {
         lwip_init();

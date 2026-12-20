@@ -285,6 +285,7 @@ uint32_t bm_hd_map(uint32_t map_base, uint32_t off)
         memcpy((void *)&s->unit_info[i], &units[i].info, sizeof units[i].info);
     s->state = BMHD_IDLE;
     bm_cd_attach(&s->cd);                /* v1.42 */
+    bm_anet_attach(&s->net);             /* v1.43 */
     {   /* RTG: the card memory Emu68 set aside (vc4-mem), for uaegfx.card */
         extern uintptr_t vid_base;
         extern uint32_t vid_memory;

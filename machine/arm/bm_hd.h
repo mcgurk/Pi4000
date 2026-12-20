@@ -118,6 +118,27 @@ struct bmhd_cd {
     char     name[64];                   /* the file, for the log                   */
 };
 
+/* v1.43: a network card for the Amiga, as WinUAE's uaenet.device (SANA-II,
+   Ethernet). bm_anet.c on the kernel side is a small router: the Amiga's
+   own network 10.0.2.0/24 (the Amiga 10.0.2.15 by DHCP, gateway 10.0.2.2,
+   DNS 10.0.2.3 - as WinUAE's slirp), to the world through the Pi's WLAN.
+   Two rings of whole Ethernet frames: rx kernel -> 68k, tx 68k -> kernel.
+   A ring's writer fills slot [head % N], then counts head up; its reader
+   takes [tail % N], then counts tail up. */
+#define BMHD_NET_MAGIC 0x4E455431u     /* "NET1" */
+#define BMHD_NET_RX    32u
+#define BMHD_NET_TX    16u
+#define BMHD_NET_FRAME 1536u
+struct bmhd_netslot { uint32_t len; uint8_t d[BMHD_NET_FRAME]; };
+struct bmhd_net {
+    uint32_t magic, link;                /* link: 1 = the WLAN has an address */
+    uint32_t rx_head, rx_tail, tx_head, tx_tail;
+    uint32_t rx_drop, tx_drop;
+    uint8_t  mac[8];                     /* the Amiga's Ethernet address */
+    uint32_t pad[2];
+    struct bmhd_netslot rx[BMHD_NET_RX], tx[BMHD_NET_TX];
+};
+
 struct bmhd_shared {
     uint32_t magic, version, units, bufbytes;        /* 0x00 */
     uint32_t state, seq, cmd, unit;                  /* 0x10 */
@@ -130,6 +151,7 @@ struct bmhd_shared {
     uint32_t clut[256];                              /* RTG 8 bit: 0x00RRGGBB (68k SetColorArray) */
     struct bmhd_cursor cursor;                       /* RTG: the hardware mouse sprite (v1.21) */
     struct bmhd_cd cd;                               /* v1.42: the CD drive */
+    struct bmhd_net net;                             /* v1.43: uaenet.device */
 };
 
 /* core 0, before the 68k starts: the hardfile lines of the machine's .uae
@@ -159,6 +181,11 @@ void bm_cd_insert(const char *path);
 const char *bm_cd_path(int which);
 /* 1 = this file is (part of) the disc in the drive */
 int bm_cd_in_use(const char *path);
+
+/* v1.43, the Amiga's network (bm_anet.c) */
+void bm_anet_attach(volatile struct bmhd_net *n);   /* bm_hd_map */
+void bm_anet_poll(void);                            /* core 2, every round: frames from the Amiga */
+int  bm_anet_from_wlan(const uint8_t *eth, uint32_t n);   /* core 2: 1 = it was the Amiga's */
 
 /* for the menu: the image of unit u ("" = none) */
 const char *bm_hd_unit_file(int u);
