@@ -19,9 +19,14 @@
  *                       old "first seen" timing); DEMO_BLITADD=cck extra
  *   DEMO_FAST=1, DEMO_SLOW=1  8 MB at $200000, 512 KB at $C00000
  *   DEMO_AGA=1          AGA Denise instead of ECS
+ *   DEMO_CPU=68020|68030|68040  that CPU, with a 32-bit address bus
+ *   DEMO_OPS=f0,f1      disassembly of all code run in frames f0..f1
  * First use (v1.44): Spaceballs - State of the Art (issue #6). Its pictures
- * come out right at every CPU speed; it breaks once blits take 1.5x the real
- * blitter's time (ghost lines, doubled dancers).
+ * come out right at every CPU speed and on every CPU type here. On the Pi
+ * the blitter's timing measured right too; the cause was the polygon
+ * clipper, which writes numbers into its own instructions just before it
+ * runs them (DEMO_SMC: ~80,000 times in 1300 frames). DEMO_SMC also checks
+ * that the JIT's rule for that (M68k_Translator.c smc_scan) sees each one.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,12 +40,30 @@ extern int aga_disk_ndrives;
 #define CHIP_SIZE (2u << 20)
 static uint8_t chip[CHIP_SIZE];
 static aga_t *aga;
+static uint8_t smc_hot[CHIP_SIZE / 2];          /* DEMO_SMC: words the JIT rule calls patched */
+static unsigned smc_uncovered;
 static uint8_t executed[CHIP_SIZE / 2];        /* DEMO_SMC: words run as code */
 static unsigned smc_count; static int frame_no;
 static unsigned div_over, div_zero, div_all;
+static unsigned char ops_seen[CHIP_SIZE / 2];   /* DEMO_OPS=f0,f1: code run in those frames */
+static int ops_f0 = -1, ops_f1 = -1;
 void demo_instr_hook(unsigned pc)
 {
     if (pc < CHIP_SIZE) executed[pc >> 1] = 1;
+    if (pc < CHIP_SIZE && getenv("DEMO_SMC")) {     /* every word of the instruction, operands too */
+        char buf[100]; unsigned n = m68k_disassemble(buf, pc, M68K_CPU_TYPE_68000);
+        for (unsigned i = 2; i < n && pc + i < CHIP_SIZE; i += 2) executed[(pc + i) >> 1] = 1;
+        /* Pi4000's JIT rule (M68k_Translator.c smc_scan): an instruction that
+           names an address within 2 KB of itself marks it "patched" */
+        unsigned op = (chip[pc] << 8) | chip[pc + 1];
+        if ((op & 0xFFFE) != 0x4EB8 && (op & 0xFFFE) != 0x4EF8)
+            for (unsigned i = 2; i + 2 < n; i += 2) {
+                unsigned t = (unsigned)((chip[pc+i] << 24) | (chip[pc+i+1] << 16) | (chip[pc+i+2] << 8) | chip[pc+i+3]);
+                if (t >= 0x400 && t < CHIP_SIZE && t + 0x800 > pc && t < pc + 0x800)
+                    for (unsigned x = t & ~1u; x < t + 4 && x < CHIP_SIZE; x += 2) smc_hot[x >> 1] = 1;
+            }
+    }
+    if (pc < CHIP_SIZE && frame_no >= ops_f0 && frame_no <= ops_f1) ops_seen[pc >> 1] = 1;
     if (pc < CHIP_SIZE && getenv("DEMO_DIV")) {
         unsigned op = (chip[pc] << 8) | chip[pc + 1];
         if ((op & 0xF1F8) == 0x81C0 || (op & 0xF1F8) == 0x80C0) {          /* divs.w Dn,Dm / divu.w Dn,Dm */
@@ -71,6 +94,7 @@ static void smc_check(unsigned a, int n)
     for (int i = 0; i < n; i += 2)
         if (executed[(a + i) >> 1]) {
             smc_count++;
+            if (!smc_hot[(a + i) >> 1]) { smc_uncovered++; if (getenv("DEMO_SMC") && smc_uncovered < 20) fprintf(stderr, "SMC NOT COVERED f%d PC %06x writes %06x\n", frame_no, m68k_get_reg(NULL, M68K_REG_PPC), a + i); }
             if (getenv("DEMO_SMC") && smc_count < 400)
                 fprintf(stderr, "SMC f%d PC %06x writes %06x\n", frame_no, m68k_get_reg(NULL, M68K_REG_PPC), a + i);
             executed[(a + i) >> 1] = 0;
@@ -204,9 +228,11 @@ static unsigned io_r8(uint32_t a)
     if ((a & 0xFFF000) == 0xDFF000) { unsigned v = aga_read(aga, a & 0x1FE, 2); return (a & 1) ? v & 0xFF : v >> 8; }
     return 0;
 }
-unsigned m68k_read_memory_8(unsigned a)  { a &= 0xFFFFFF; if (is_chip(a)) return chip[a]; if (other(a)) return *other(a); return io_r8(a); }
+static int cpu32;   /* DEMO_CPU=68020/68030/68040: a 32-bit address bus, nothing above 16 MB */
+unsigned m68k_read_memory_8(unsigned a)  { if (cpu32 && a > 0xFFFFFF) return 0; a &= 0xFFFFFF; if (is_chip(a)) return chip[a]; if (other(a)) return *other(a); return io_r8(a); }
 unsigned m68k_read_memory_16(unsigned a)
 {
+    if (cpu32 && a > 0xFFFFFF) return 0;
     a &= 0xFFFFFF;
     if (is_chip(a)) return (chip[a] << 8) | chip[a + 1];
     if (other(a)) return (*other(a) << 8) | *other(a + 1);
@@ -224,9 +250,10 @@ static void io_w8(uint32_t a, unsigned v)
     if ((a & 0xFFF000) == 0xBFD000) { if (!(a & 1)) cia_write(&ciab, (a >> 8) & 15, v); return; }
     if ((a & 0xFFF000) == 0xDFF000) { aga_write(aga, a & 0x1FF, v, 1); update_ipl(); return; }
 }
-void m68k_write_memory_8(unsigned a, unsigned v)  { a &= 0xFFFFFF; if (is_chip(a)) { smc_check(a & ~1u, 1); chip[a] = v; } else if (other(a)) *other(a) = v; else io_w8(a, v); }
+void m68k_write_memory_8(unsigned a, unsigned v)  { if (cpu32 && a > 0xFFFFFF) return; a &= 0xFFFFFF; if (is_chip(a)) { smc_check(a & ~1u, 1); chip[a] = v; } else if (other(a)) *other(a) = v; else io_w8(a, v); }
 void m68k_write_memory_16(unsigned a, unsigned v)
 {
+    if (cpu32 && a > 0xFFFFFF) return;
     a &= 0xFFFFFF;
     if (is_chip(a)) { smc_check(a, 2); chip[a] = v >> 8; chip[a + 1] = v; return; }
     if (other(a)) { *other(a) = v >> 8; *other(a + 1) = v; return; }
@@ -310,7 +337,13 @@ int main(int argc, char **argv)
     uint32_t pc = bb + 12;
     chip[4] = pc >> 24; chip[5] = pc >> 16; chip[6] = pc >> 8; chip[7] = pc;
     m68k_init();
+    if (getenv("DEMO_OPS")) sscanf(getenv("DEMO_OPS"), "%d,%d", &ops_f0, &ops_f1);
     m68k_set_cpu_type(M68K_CPU_TYPE_68000);
+    if (getenv("DEMO_CPU")) {
+        int t = atoi(getenv("DEMO_CPU"));
+        m68k_set_cpu_type(t == 68020 ? M68K_CPU_TYPE_68020 : t == 68030 ? M68K_CPU_TYPE_68030 : M68K_CPU_TYPE_68040);
+        cpu32 = 1;
+    }
     m68k_pulse_reset();
     m68k_set_reg(M68K_REG_A1, 0x7B000);
     m68k_set_reg(M68K_REG_A6, 0x7A000);
@@ -351,11 +384,16 @@ int main(int argc, char **argv)
                     m68k_get_reg(NULL, M68K_REG_PC), m68k_get_reg(NULL, M68K_REG_SR), ipl,
                     aga_read(aga, 0x1C, 2), aga_read(aga, 0x1E, 2), aga_blit_count(aga));
     }
+    if (getenv("DEMO_OPS")) {
+        char buf[100];
+        for (unsigned a = 0; a < CHIP_SIZE; a += 2)
+            if (ops_seen[a >> 1]) { m68k_disassemble(buf, a, M68K_CPU_TYPE_68000); fprintf(stderr, "op %06x  %s\n", a, buf); }
+    }
     if (getenv("DEMO_DIS")) {
         unsigned pc = getenv("DEMO_DISAT") ? strtoul(getenv("DEMO_DISAT"),0,16) : m68k_get_reg(NULL, M68K_REG_PC) - 16; char buf[100];
         for (int i = 0; i < (getenv("DEMO_DISN") ? atoi(getenv("DEMO_DISN")) : 12); i++) { int n = m68k_disassemble(buf, pc, M68K_CPU_TYPE_68000); fprintf(stderr, "%06x  %s\n", pc, buf); pc += n; }
     }
-    fprintf(stderr, "frames %d, blits %u, PC %06x, code rewritten %u times, code words seen %u, CPU writes into the picture buffers %u, divisions %u (overflow %u, by zero %u)\n", frame_no, aga_blit_count(aga), m68k_get_reg(NULL, M68K_REG_PC), smc_count, ({unsigned n=0; for (unsigned i=0;i<CHIP_SIZE/2;i++) n+=executed[i]; n;}), cpu_buf_writes, div_all, div_over, div_zero);
+    fprintf(stderr, "frames %d, blits %u, PC %06x, code rewritten %u times (%u not seen by the JIT rule), code words seen %u, CPU writes into the picture buffers %u, divisions %u (overflow %u, by zero %u)\n", frame_no, aga_blit_count(aga), m68k_get_reg(NULL, M68K_REG_PC), smc_count, smc_uncovered, ({unsigned n=0; for (unsigned i=0;i<CHIP_SIZE/2;i++) n+=executed[i]; n;}), cpu_buf_writes, div_all, div_over, div_zero);
     return 0;
 }
 
