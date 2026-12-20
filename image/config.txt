@@ -65,4 +65,16 @@ kernel=kernel-pi4.img
 max_framebuffers=2
 hdmi_force_hotplug=1
 
+# Pi 500 (v1.44, contributed by Pawel Lenart, docs/PI500.md) -> its own kernel.
+# The firmware chooses the resolution; the hdmi_ lines above do nothing here.
+[pi500]
+kernel=kernel-pi500.img
+initramfs initramfs followkernel
+os_check=0
+max_framebuffers=2
+framebuffer_depth=16
+enable_uart=1
+enable_rp1_uart=1
+pciex4_reset=0
+
 [all]

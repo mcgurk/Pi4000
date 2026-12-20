@@ -119,6 +119,14 @@ https://aros.sourceforge.io/license.html; the licence text and acknowledgements
 (`LICENSE`, `ACKNOWLEDGEMENTS`) are included on the drive.
 Pi4000 starts with it out of the box.
 
+## Raspberry Pi 500 support (`machine/arm/pi500*`, `machine/pi500`, `docs/PI500.md`)
+
+Contributed by Paweł Lenart (https://github.com/pawellenart/Pi4000). MIT licence,
+except `pi500_hdmi.h`, `pi500_hvs.h` and `pi500_sound.h`: GPL-2.0-only, as their
+headers say (`SPDX-License-Identifier`). The device tree
+`bcm2712-rpi-500.dtb` and the overlay `bcm2712d0.dtbo` in the image come from
+Raspberry Pi's firmware repository, like the other `.dtb` files there.
+
 ## stb_image (`machine/arm/ext/stb_image.h`)
 
 PNG/JPEG decoder by Sean Barrett, version 2.34, for your own start picture

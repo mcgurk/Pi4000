@@ -10,13 +10,16 @@
 # und schreibt sie und gibt dem Amiga ADFs (und künftig HDFs / Ordner) weiter.
 #
 # Verwendung:
-#   scripts/make-image.sh                    # Standard: 2 GB
+#   scripts/make-image.sh                    # Standard: 256 MB, nur die Boot-Partition
 #   SIZE_MB=4096 scripts/make-image.sh       # 4 GB Image
 #   SIZE_MB=8192 scripts/make-image.sh       # 8 GB Image
-#   SIZE_MB=0    scripts/make-image.sh       # Boot-only (keine Data/HDD-Partitionen)
+#   EXFAT_MB=512 scripts/make-image.sh       # Testimage mit fertiger exFAT-Datenpartition
+#   EXFAT_MB=512 WITH_LOG=1 scripts/make-image.sh   # ... und eingeschaltetem Protokoll
 #
-# Benötigt (als root oder mit sudo): parted, mtools, mkfs.fat, losetup
-#   sudo apt install parted mtools dosfstools
+# Das eingebaute ROM ist immer AROS: das initramfs wird hier neu gebaut. Ein
+# anderes nur über INITRAMFS=/pfad/datei (docs/BUILDING.md).
+#
+# Benötigt (ohne root): parted, mtools, dosfstools; für EXFAT_MB exfatprogs, gcc
 
 set -euo pipefail
 
@@ -40,6 +43,7 @@ DATA_MB=$(( SIZE_MB - BOOT_MB - 1 ))   # FAT32-Daten-Partition: der Rest
 FW=${FW:-$REPO_ROOT/work/firmware}
 KERNEL=${KERNEL:-$REPO_ROOT/work/build/Emu68-pi3.img}
 KERNEL4=${KERNEL4:-$REPO_ROOT/work/build/Emu68-pi4.img}
+KERNEL500=${KERNEL500:-$REPO_ROOT/work/build/Emu68-pi500.img}   # v1.44: Raspberry Pi 500 (docs/PI500.md)
 INITRAMFS=${INITRAMFS:-$REPO_ROOT/work/build/initramfs}
 
 # Farben
@@ -214,6 +218,19 @@ info "Kopiere Emu68 Kernel..."
 # Der Pi-Bootloader wählt über [pi3]/[pi4] in config.txt den passenden Kernel
 mcopy -i "$P1" "$KERNEL"  ::kernel-pi3.img
 mcopy -i "$P1" "$KERNEL4" ::kernel-pi4.img
+# v1.44: the Raspberry Pi 500 ([pi500] in config.txt), contributed by Paweł
+# Lenart. Its device tree with the "fb" node off, or the firmware sets up no
+# picture (docs/PI500.md).
+if [[ -f "$KERNEL500" && -f "$FW/bcm2712-rpi-500.dtb" ]]; then
+    mcopy -i "$P1" "$KERNEL500" ::kernel-pi500.img
+    DTB500=$(mktemp)
+    cp "$FW/bcm2712-rpi-500.dtb" "$DTB500"
+    fdtput -t s "$DTB500" "$(fdtget -t s "$DTB500" /__symbols__ fb)" status disabled
+    mcopy -i "$P1" "$DTB500" ::bcm2712-rpi-500.dtb
+    rm -f "$DTB500"
+else
+    warn "Pi 500: $KERNEL500 or bcm2712-rpi-500.dtb missing - the image will not start on a Pi 500"
+fi
 info "Kopiere initramfs..."
 mcopy -i "$P1" "$INITRAMFS" ::initramfs
 
@@ -337,6 +354,7 @@ echo "   Linux : sudo dd if=$IMG of=/dev/sdX bs=4M status=progress"
 echo "   macOS : sudo dd if=$IMG of=/dev/rdiskN bs=4m"
 echo "   Windows: balenaEtcher"
 echo ""
-echo " ROMs ablegen:  Laufwerk PI4000 → amiga/rom/ (z. B. kick31.rom), sonst startet AROS"
+echo " ROMs ablegen:  Laufwerk PI4000 → amiga/rom/ (z. B. kick31.rom),"
+echo "                dann F11 → System → Kickstart wählen und Save (sonst startet AROS)"
 echo " ADFs ablegen:  Laufwerk PI4000 → amiga/adf/*.adf"
 echo " Tasten:        F11 Einstellungen, F12 Disketten"

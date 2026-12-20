@@ -39,8 +39,9 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
 
 ## What it does
 
-- Runs on **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W, 4 and 400** (the image picks
-  the right kernel by itself)
+- Runs on **Raspberry Pi 3A+, 3B, 3B+, Zero 2 W, 4, 400 and 500** (the image picks
+  the right kernel by itself; the Pi 500 is new and experimental, see
+  [Raspberry Pi 500](#raspberry-pi-500))
 - Settings in `amiga/config/A4000.uae` in WinUAE/Amiberry format
 - Kickstart from `amiga/rom` (`kick13.rom`, `kick20.rom`, `kick31.rom` …),
   also recognised by its contents; Amiga Forever ROMs work when their
@@ -269,6 +270,28 @@ default applies.
 - **Raspberry Pi 4 / 400** – their own kernel (chosen automatically): SD card,
   USB keyboard and mouse, Bluetooth controllers, WLAN, HDMI sound and USB sound
   cards; USB gamepads and USB sticks are not tested there yet
+- **Raspberry Pi 500** – experimental, since v1.44, with a kernel of its own
+  (chosen automatically); see below
+
+### Raspberry Pi 500
+
+Brought to Pi4000 by **Paweł Lenart** and tested by him on a Pi 500 with 8 GB.
+The aim is to match the Pi 4 and 400. Details and technical notes:
+[docs/PI500.md](docs/PI500.md).
+
+| | State on the Pi 500 |
+|---|---|
+| Start, SD card, settings, Kickstart ROMs, floppies | Works |
+| HDMI picture, PAL at 50 Hz, smooth scrolling | Works (use the HDMI socket next to the power socket) |
+| HDMI sound | Works (48 kHz stereo) |
+| Built-in keyboard, USB mouse, menus | Works |
+| USB hubs, USB sound cards, RTG (Picasso96) | Not tested yet; 8-bit RTG modes are still missing |
+| HDMI output (720p, 1080p …) in the menu | No effect: the Pi 500's firmware chooses the resolution |
+| WLAN, Bluetooth, CRT effects | Not yet |
+| Headphone jack | The Pi 500 has none: sound goes to HDMI |
+
+Tried so far: AROS, Kickstart 3.1 (A4000), SysInfo and Pinball Dreams. Only the
+Pi 500 is meant: a Raspberry Pi 5 does not start with this image.
 
 ## Status
 
@@ -280,11 +303,14 @@ Pi4000 is in development. Known limitations are listed in
 ## Building it yourself
 
 You need an AArch64 cross compiler (`aarch64-linux-gnu-gcc`), `cmake`,
-`mtools`, `parted` and `dosfstools`.
+`mtools`, `parted`, `dosfstools` and `device-tree-compiler`. Step by step,
+also on Windows (WSL): [docs/BUILDING.md](docs/BUILDING.md); setting up the card:
+[docs/SETUP.md](docs/SETUP.md).
 
 ```sh
 PI=3 scripts/build-kernel.sh                         # kernel for Pi 3 / Zero 2 W
 PI=4 scripts/build-kernel.sh                         # kernel for Pi 4 / 400
+PI=500 scripts/build-kernel.sh                       # kernel for Pi 500
 scripts/build-initramfs.sh work/amiga/rom/kick31.rom # built-in default ROM
 scripts/make-image.sh                                # SD image into work/out/
 ```
@@ -317,6 +343,10 @@ Please support the original projects directly:
 
 Special thanks to **Gennaro gtv3000** for kernel and joypad tests during the
 EMU68AGA development.
+
+Special thanks to **Paweł Lenart** for bringing Pi4000 to the
+[Raspberry Pi 500](docs/PI500.md) and for the fix that lets the A4000's own
+Kickstart 3.1 start.
 
 Special thanks to **nobody** from the [English Amiga Board](https://eab.abime.net/)
 for the [faster chipset core](docs/CHIPSET-SPEED-NOTES.md), the

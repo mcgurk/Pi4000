@@ -4,13 +4,13 @@
 # Baut das Emu68-AGA-STORM Kernel-Image (Emu68.img) aus dem Quellcode
 # in machine/ und legt die Ausgabe in work/build/Emu68.img ab.
 #
-# Voraussetzungen:
-#   - aarch64-linux-gnu-gcc (AArch64 Cross-Compiler)
-#   - cmake >= 3.13
-#   - make
+# Voraussetzungen: siehe docs/BUILDING.md (GCC 13 für AArch64, cmake, make,
+# python3, dtc). Unter Windows: scripts/wsl-build.sh.
 #
 # Verwendung:
-#   scripts/build-kernel.sh [DEBUG]
+#   scripts/build-kernel.sh              # alle drei Kernel (Pi 3, Pi 4, Pi 500)
+#   PI=4 scripts/build-kernel.sh         # nur einer: 3, 4 oder 500
+#                                        # (500: Pi 500, im Aufbau, docs/PI500.md)
 #   DEBUG=1 scripts/build-kernel.sh
 
 set -euo pipefail
@@ -19,9 +19,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_DIR="$REPO_ROOT/work/build"
 SRC_DIR="$REPO_ROOT/machine"
-# 3 = Pi 3/3+/Zero 2 W, 4 = Pi 4/400/CM4; ohne PI: beide (sonst veraltet einer im Image)
+# 3 = Pi 3/3+/Zero 2 W, 4 = Pi 4/400/CM4, 500 = Pi 500; ohne PI: alle drei (sonst veraltet einer im Image)
 if [[ -z "${PI:-}" ]]; then
-    PI=3 "$0" "$@" && PI=4 "$0" "$@"
+    PI=3 "$0" "$@" && PI=4 "$0" "$@" && PI=500 "$0" "$@"
     exit $?
 fi
 OUT_IMG="$BUILD_DIR/Emu68-pi$PI.img"
@@ -51,20 +51,30 @@ if ! command -v cmake &>/dev/null; then
 fi
 
 CMAKE_BUILD="$BUILD_DIR/cmake-build-pi$PI"
+PI5_OPTS=""
+[[ "$PI" == "500" ]] && PI5_OPTS="-DAGA_PI5=ON"
+[[ "$PI" == "500-qemu" ]] && PI5_OPTS="-DAGA_PI5=ON -DAGA_PI5_QEMU=ON"   # scripts/test-pi500-amiga-qemu.sh
 if [[ "$PI" == "3" ]]; then
     AGA_PI3=ON; DIST=ON
     # TinyUSB über den DWC2-Controller des Pi 3 (Tastatur, Maus, Pads, Sticks)
     USB_OPTS="-DFRF_USB_HOST=ON -DFRF_USB_NATIVE_DWC2=ON -DFRF_USB_TINYUSB=ON -DFRF_TINYUSB_MSC_WRITE=ON"
 else
     AGA_PI3=OFF; DIST=OFF
-    # Pi 4: USB-A hängt am VL805 (xHCI über PCIe) — dafür gibt es noch keinen
-    # Treiber. Der Kernel bootet, USB-Eingabe fehlt.
+    # Pi 4: USB-A hängt am VL805 (xHCI über PCIe) — eigener Treiber in
+    # machine/arm/bm_xhci.c, der nur ohne FRF_USB_HOST mitgebaut wird.
     USB_OPTS="-DFRF_USB_HOST=OFF -DFRF_USB_NATIVE_DWC2=OFF -DFRF_USB_TINYUSB=OFF -DFRF_TINYUSB_MSC_WRITE=OFF"
 fi
 echo "  Ziel   : Raspberry Pi $PI (AGA_PI3=$AGA_PI3)"
 mkdir -p "$CMAKE_BUILD"
 
-# CMake konfigurieren — Optionen wie docs/BUILD_1.123-1P.md.
+# Ubuntus glibc-Header für AArch64 kennen nur Little Endian; der Kernel ist
+# Big Endian. Die fehlende Datei listet nur nicht vorhandene libc-Funktionen:
+# leer genügt.
+mkdir -p "$BUILD_DIR/be-include/gnu"
+echo '/* big-endian AArch64: nothing listed */' > "$BUILD_DIR/be-include/gnu/stubs-lp64_be.h"
+export CPATH="$BUILD_DIR/be-include${CPATH:+:$CPATH}"
+
+# CMake konfigurieren.
 # AGA_PI3=ON: Pi-3-Kernel (VideoCore IV). AGA_PI3=OFF: Pi-4-Kernel.
 # Beide nacheinander: PI=3 scripts/build-kernel.sh && PI=4 scripts/build-kernel.sh
 # AGA_PISTORM    = virtueller AGA-Chipsatz (Emu68-AGA-STORM)
@@ -76,7 +86,7 @@ cmake -S "$SRC_DIR/Emu68" -B "$CMAKE_BUILD" \
     -DAGA_PI3=$AGA_PI3 \
     -DAGA_PISTORM="$SRC_DIR" \
     -DFRF_VIRTUAL_AGA=ON \
-    $USB_OPTS \
+    $USB_OPTS $PI5_OPTS \
     -DFRF_DISTRIBUTION_BUILD=$DIST \
     -DFRF_RTG_HANDOFF=ON \
     -DFRF_SNAP_DEV_CAPTURE=ON \
