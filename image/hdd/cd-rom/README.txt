@@ -35,6 +35,8 @@ CONTENTS
 CD-ROM-Install            the installer (AmigaDOS, through IconX)
 DOSDrivers/CD0(.info)     the entry for CD0
 L/ODFileSystem(020)       CD file system ODFileSystem 1.0.0-rc1 by
-                          Stefan Reinauer (BSD licence, see L/ODFileSystem-LICENSE.txt)
+                          Stefan Reinauer (BSD licence, see L/ODFileSystem-LICENSE.txt),
+                          with a small fix by Pi4000: under Workbench 3.1
+                          CD windows stayed empty without it
 
 More: https://github.com/simplemusic-repo/Pi4000/blob/main/docs/CDROM.md

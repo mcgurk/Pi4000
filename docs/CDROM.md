@@ -42,7 +42,8 @@ copy it into `amiga/hdd` on older cards):
    under its own name.
 
 The installer copies the CD file system **ODFileSystem** (by Stefan Reinauer,
-BSD licence; the 68020 build on a 68020 or better) to `L:`, the entry `CD0`
+BSD licence; the 68020 build on a 68020 or better; with one fix by Pi4000 –
+without it, CD windows stay empty under Workbench 3.1) to `L:`, the entry `CD0`
 with its icon to `DEVS:DOSDrivers` (an existing `CD0` is kept as
 `S:CD0.vor-Pi4000`) and mounts it. If an old `CD0` was mounted already –
 OS 3.9 has one for `scsi.device` unit 2 – it asks for a restart. Afterwards

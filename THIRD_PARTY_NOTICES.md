@@ -137,7 +137,10 @@ their capital letters (checksum 0xE619D30D).
 CD file system for AmigaOS by Stefan Reinauer, version 1.0.0-rc1, the
 binaries `ODFileSystem` and `ODFileSystem020` from `ODFileSystem.lha`
 (https://github.com/reinauer/ODFileSystem, also on Aminet `disk/cdrom`),
-taken over unchanged with its read-me. Licence (BSD-2-Clause), also on the
+with its read-me. One change (`tools/cdrom/make_folder.py`): its ExAll()
+`eac_MatchFunc` hook got the ExAllData in a2 and the type in a1, the other way
+round from dos.library's autodoc, so Workbench 3.1 showed CD drawers empty;
+two instructions of its hook wrapper are swapped. Everything else unchanged. Licence (BSD-2-Clause), also on the
 drive as `L/ODFileSystem-LICENSE.txt`:
 
 ```

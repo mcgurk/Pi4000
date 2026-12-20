@@ -99,8 +99,27 @@ PAGE = [
 ]
 
 # ---- the file system --------------------------------------------------------
-shutil.copy(os.path.join(src, "ODFileSystem"), out + "/L/ODFileSystem")
-shutil.copy(os.path.join(src, "ODFileSystem020"), out + "/L/ODFileSystem020")
+# ODFileSystem 1.0.0-rc1 calls an ExAll() eac_MatchFunc hook with the
+# ExAllData in a2 and the type in a1; dos.library's autodoc wants a1 = the
+# ExAllData, a2 = the type. Workbench 3.1 lists drawers with such a hook
+# and saw nothing (dir and list, without a hook, were fine). The fix: its
+# small wrapper (a0 hook, a1 entry, d0 &type) pushes the two arguments the
+# other way round - two instructions swapped, nothing else changed.
+EXALL_HOOK = (bytes.fromhex("2f002f092f084eb9"), bytes.fromhex("2f092f00"))
+
+
+def odfs(name):
+    d = bytearray(open(os.path.join(src, name), "rb").read())
+    pat, fix = EXALL_HOOK
+    assert d.count(pat) == 1, name + ": the ExAll hook wrapper is not where expected"
+    i = d.find(pat)
+    d[i:i + 4] = fix
+    with open(os.path.join(out, "L", name), "wb") as f:
+        f.write(d)
+
+
+odfs("ODFileSystem")
+odfs("ODFileSystem020")
 shutil.copy(os.path.join(src, "LICENSE"), out + "/L/ODFileSystem-LICENSE.txt")
 shutil.copy(os.path.join(src, "README.md"), out + "/L/ODFileSystem-README.txt")
 
@@ -226,7 +245,9 @@ INHALT
 CD-ROM-Install            das Installationsskript (AmigaDOS, per IconX)
 DOSDrivers/CD0(.info)     der Eintrag fuer CD0
 L/ODFileSystem(020)       CD-Dateisystem ODFileSystem 1.0.0-rc1 von
-                          Stefan Reinauer (BSD-Lizenz, siehe L/ODFileSystem-LICENSE.txt)
+                          Stefan Reinauer (BSD-Lizenz, siehe L/ODFileSystem-LICENSE.txt),
+                          mit einer kleinen Korrektur von Pi4000: unter
+                          Workbench 3.1 blieben CD-Fenster sonst leer
 
 Mehr: https://github.com/simplemusic-repo/Pi4000/blob/main/docs/CDROM.md
 """
@@ -268,7 +289,9 @@ CONTENTS
 CD-ROM-Install            the installer (AmigaDOS, through IconX)
 DOSDrivers/CD0(.info)     the entry for CD0
 L/ODFileSystem(020)       CD file system ODFileSystem 1.0.0-rc1 by
-                          Stefan Reinauer (BSD licence, see L/ODFileSystem-LICENSE.txt)
+                          Stefan Reinauer (BSD licence, see L/ODFileSystem-LICENSE.txt),
+                          with a small fix by Pi4000: under Workbench 3.1
+                          CD windows stayed empty without it
 
 More: https://github.com/simplemusic-repo/Pi4000/blob/main/docs/CDROM.md
 """
