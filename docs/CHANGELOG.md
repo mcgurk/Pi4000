@@ -5,6 +5,7 @@ Newest version at the top. Each section can be copied as it is into the text of 
 ## v1.45
 
 - **Faster sprite copies** (contributed by **nobody**, notes in [docs/SPRITE-COPY-SPEED-NOTES.md](SPRITE-COPY-SPEED-NOTES.md)): a lores sprite copy the copper places along the line visits only its opaque pixels, whole groups of eight written at once, and the sprite-over-playfield loop tests one count instead of four bounds. Jim Power's title needs 12.7 % less chipset work and runs at 50 frames a second on a Pi Zero 2 W at about 1300 MHz, where it needed 1375 MHz and got hot before. Checked with 15,000 random screens against the core before the patch, 20 real chip RAM dumps and the State of the Art test bench: the same pixels.
+- **Screenshots on large RTG screens** (issue #16): Print gave "Screenshot: error" or "no picture" on a 1920x1080 Picasso96 screen. The PNG was built in memory as a whole next to a full copy of the picture – about 12 MB, more than the kernel had free. The PNG now goes to the card in 256 KB pieces, and an RTG screen too big to copy is read line by line while it is written. The log now says `[SHOT] … gespeichert` or `[SHOT] kein Bild (n)`.
 
 ## v1.44
 
