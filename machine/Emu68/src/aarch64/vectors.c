@@ -865,7 +865,14 @@ void frf_vcia_service(void)
          * Right Ctrl is kept out of Left-Ctrl shortcut tracking, then
          * translated to normal Amiga Ctrl for the guest. */
         if(code==0x7du){
-            frf_vcia_keyboard_now((uint8_t)((raw&0x80u)|0x63u));
+            /* v1.44: Right Ctrl is Ctrl, or - menu System, for keyboards
+               without a right Windows key (Pi 400) - the right Amiga key.
+               The release goes to the key the press went to, even if the
+               setting changed in between (no key left held). */
+            extern volatile int bm_rctrl_ramiga;
+            static uint8_t rctrl_to=0x63u;
+            if(!(raw&0x80u)) rctrl_to=bm_rctrl_ramiga?0x67u:0x63u;
+            frf_vcia_keyboard_now((uint8_t)((raw&0x80u)|rctrl_to));
             continue;
         }
         if(aga_osd_keyboard_active() && aga_osd_key((int)code,(int)(raw>>7))) {

@@ -83,6 +83,8 @@ static int    pause_on = 1;     /* Amiga stands still while a menu is open */
    kb_auto: the keyboard joystick's fire key fires on and off too. */
 volatile int bm_pad_fire = 1, bm_pad_fire2 = 2, bm_pad_up, bm_pad_auto, bm_pad_rate = 1,
              bm_pad_port1, bm_kb_auto;
+/* v1.44: Right Ctrl goes to the Amiga as the right Amiga key (ini rctrl=amiga) */
+volatile int bm_rctrl_ramiga;
 volatile uint32_t bm_pad_raw;             /* buttons held on the first pad, for learning */
 static int    floppy_turbo = 1;
 volatile int  osd_hd_rescan_req;          /* a new .hdf: the DHn lists read amiga/hdf again */
@@ -846,6 +848,8 @@ static void card_load(void)
             }
             if (bm_pad_rate > 2) bm_pad_rate = 1;
         }
+        kv_get(ini_text, "rctrl", c, sizeof c);
+        bm_rctrl_ramiga = ieq(c, "amiga");
         kv_get(ini_text, "filter", c, sizeof c);
         afilter = ieq(c, "a500") ? 1 : ieq(c, "a1200") || ieq(c, "led") ? 2 : 0;
         kv_get(ini_text, "stereo", c, sizeof c);
@@ -2100,6 +2104,7 @@ int bm_osd_save_restart(const int disp[BMD_N])
         for (int i = 0; i < 5; i++) { itoa_s(b, *v[i]); kv_set(ini_text, &ini_len, 4096, k[i], b); }
         kv_set(ini_text, &ini_len, 4096, "pad_port", bm_pad_port1 ? "port1" : "port2");
         kv_set(ini_text, &ini_len, 4096, "kb_auto", bm_kb_auto ? "on" : "off");
+        kv_set(ini_text, &ini_len, 4096, "rctrl", bm_rctrl_ramiga ? "amiga" : "ctrl");
     }
     {   char t[4] = { (char)('0' + pi_clock_pct / 100), (char)('0' + pi_clock_pct / 10 % 10), (char)('0' + pi_clock_pct % 10), 0 };
         kv_set(ini_text, &ini_len, 4096, "takt", pi_clock_pct == 100 ? "100" : t + 1); }

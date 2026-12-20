@@ -99,7 +99,7 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   `amiga/splash`
 - While a menu is open the Amiga stands still; with **Shift + F11**
   (**Ctrl + Shift + Esc**) it can also be paused and resumed without a menu
-- Amiga reset with **Ctrl + both Amiga keys** (Windows keys), **Ctrl + left Alt + F11**
+- Amiga reset with **Ctrl + both Amiga keys** (Windows keys), **Ctrl + left Alt + F11**; on keyboards without a right Windows key (Pi 400) the right Ctrl key can be the right Amiga key (F11 → System)
   or in the menu under System; restart the Pi with **Ctrl + left Shift + F11** or
   **Ctrl + left Shift + Backspace**
 - The A4000's clock (Prefs/Time) keeps running and is remembered in `amiga/dat/uhr.txt`
@@ -171,7 +171,10 @@ it; it is only handed floppies, hard disks and CDs.
 | **Print** | Screenshot (PNG) into `amiga/scr` |
 
 Keyboards without F11/F12 (e.g. the **Raspberry Pi 400**) use the shortcuts with **left Ctrl** + **Esc** or **Tab**.
-Without a right Windows key (Pi 400) the Amiga reset is in the F11 menu under **System**.
+Without a right Windows key (Pi 400): **F11 → System → Right Ctrl → Right Amiga** makes the right Ctrl
+key the right Amiga key (for programs' Right-Amiga shortcuts; the left Ctrl stays Ctrl, as on the
+A4000's own keyboard, which has only one). Then **Ctrl + left Windows + right Ctrl** is the Amiga
+reset too. The Amiga reset is also in the F11 menu under **System**.
 All keys are also listed in the F11 menu under **Help > Keys**.
 
 ![F11 > Help > Keys](docs/images/help-keys.png)

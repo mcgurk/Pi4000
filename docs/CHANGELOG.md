@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.44
+
+- **Right Ctrl as the right Amiga key** (F11 → System → Right Ctrl: Ctrl / Right Amiga): for keyboards without a right Windows key, such as the Pi 400's – many programs have their shortcuts on Right-Amiga. Off by default; saved in `bm-amiga.ini` as `rctrl=amiga` / `rctrl=ctrl`. The left Ctrl stays Ctrl (the A4000's own keyboard has only one Ctrl key). With it on, **Ctrl + left Windows + right Ctrl** is the Amiga reset as well. A key released after the setting changed is released where it was pressed (no key left held). In the help page Keys too.
+
 ## v1.43
 
 - **Network for the Amiga** (details in [docs/NETWORK.md](NETWORK.md)): a built-in SANA-II network card, **`uaenet.device` unit 0** – the same name as WinUAE's, so setups made for WinUAE work unchanged. It goes out through the Pi's WLAN; Pi4000 is the router in between, like WinUAE's slirp: it gives the Amiga `10.0.2.15` by DHCP (gateway `10.0.2.2`, name server `10.0.2.3`, which Pi4000 passes on to the WLAN's name server), answers ARP and a ping to the gateway, and translates the Amiga's TCP, UDP and ICMP connections to the Pi's address (NAPT, ports 20000–29999, up to 512 at a time). Web, FTP, mail, IRC, NTP and `ping` from the Amiga; the Amiga is not reachable from outside. The driver sits in the ROM board next to `bmhd.device` and `uaegfx` – nothing to copy to `DEVS:Networks`. It answers DHCP from the start, even before the WLAN is up. IPv6 is not passed on.
