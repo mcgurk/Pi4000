@@ -1241,9 +1241,25 @@ static void render_segment(aga_t *a, segstate_t *s, uint32_t *out, int hx0, int 
                 const uint8_t *io = p->idx_odd, *ie = p->idx_even;
                 int last_n = -(1 << 30), thr = 0;       /* the same value, without shifting a negative number */
                 uint32_t col = 0;
+                /* 2W_Amiga: the last sprite-over-playfield result, by playfield
+                   index and the two sprite pixels: a solid sprite over a
+                   plain stretch (Jim Power's title screen: two sprites copied
+                   ten times along every line) is worked out once a run */
+                unsigned cur_v = 0, last_key = ~0u;
+                uint32_t last_c = 0;
                 for (int hx = p0; hx < p1; hx++) {
                     int hires = L2 + hx;
                     int n = hires >> (1 - res);
+                    /* 2W_Amiga: lores, a whole playfield pixel at once - its two
+                       output pixels see sprite bytes 2*hires .. 2*hires+3;
+                       when all four are the same (no sprite, or one solid
+                       lores sprite pixel) both output pixels are one colour */
+                    int pair = res == 0 && !(hires & 1) && hx + 1 < p1 && (hires << 1) + 3 < sprlen;
+                    uint32_t s4 = 0;
+                    if (pair) {
+                        memcpy(&s4, spr + (hires << 1), 4);
+                        pair = s4 == (uint32_t)(s4 & 0xFF) * 0x01010101u;
+                    }
                     if (n != last_n) {
                         unsigned v;
                         if (n >= nlo && n < nhi) v = io[n + b1] | ie[n + b2];
@@ -1257,15 +1273,51 @@ static void render_segment(aga_t *a, segstate_t *s, uint32_t *out, int hx0, int 
                         col = (e & 0x100) ? line_ehb[e & 31] : line_color[e & 255];
                         thr = (int)(e >> 9);
                         last_n = n;
+                        cur_v = v & 255;
+                    }
+                    if (pair) {
+                        /* and the playfield pixels after it, while they qualify
+                           too: inside the decoded range, both output pixels
+                           here, four equal sprite bytes. The colour is looked
+                           up again only when the playfield index changes. */
+                        for (;;) {
+                            uint8_t sv = (uint8_t)s4;
+                            uint32_t c = col;
+                            if (sv) {
+                                unsigned key = cur_v | (unsigned)sv << 8 | (unsigned)sv << 16;
+                                if (key == last_key) c = last_c;
+                                else { c = spr_thr(col, sv, thr, base_even, base_odd); last_key = key; last_c = c; }
+                            }
+                            out[hx] = c; out[hx + 1] = c;
+                            hx += 2; hires += 2; n++;
+                            if (hx + 1 >= p1 || n < nlo || n >= nhi || (hires << 1) + 3 >= sprlen) break;
+                            memcpy(&s4, spr + (hires << 1), 4);
+                            if (s4 != (uint32_t)(s4 & 0xFF) * 0x01010101u) break;
+                            unsigned v = (unsigned)(io[n + b1] | ie[n + b2]) & 255;
+                            if (v != cur_v) {
+                                unsigned e = pfx[v];
+                                col = (e & 0x100) ? line_ehb[e & 31] : line_color[e & 255];
+                                thr = (int)(e >> 9);
+                                cur_v = v;
+                            }
+                            last_n = n;
+                        }
+                        hx--;                   /* the loop's hx++ */
+                        continue;
                     }
                     int sx = hires << 1;
                     uint8_t sv = (sx < sprlen) ? spr[sx] : 0;
                     uint8_t sv2 = (sx + 1 < sprlen) ? spr[sx + 1] : 0;
                     uint32_t c = col;
                     if (sv | sv2) {
-                        c = spr_thr(col, sv, thr, base_even, base_odd);
-                        if (sv2 != sv)
-                            c = mix2(c, spr_thr(col, sv2, thr, base_even, base_odd));
+                        unsigned key = cur_v | (unsigned)sv << 8 | (unsigned)sv2 << 16;
+                        if (key == last_key) c = last_c;
+                        else {
+                            c = spr_thr(col, sv, thr, base_even, base_odd);
+                            if (sv2 != sv)
+                                c = mix2(c, spr_thr(col, sv2, thr, base_even, base_odd));
+                            last_key = key; last_c = c;
+                        }
                     }
                     out[hx] = c;
                 }

@@ -319,7 +319,8 @@ Special thanks to **Gennaro gtv3000** for kernel and joypad tests during the
 EMU68AGA development.
 
 Special thanks to **nobody** from the [English Amiga Board](https://eab.abime.net/)
-for the [faster chipset core](docs/CHIPSET-SPEED-NOTES.md) and the
+for the [faster chipset core](docs/CHIPSET-SPEED-NOTES.md), the
+[faster sprites](docs/SPRITE-SPEED-NOTES.md) and the
 [Pi Zero 2 W work](docs/ZERO2W-COMPOSITE-USB-AUDIO.md): composite TV output,
 USB sound and PC gameport sticks.
 

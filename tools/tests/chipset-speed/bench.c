@@ -8,6 +8,9 @@
  *   scene 2: Jim-Power-like  - lores 5 planes, 8 sprites, WAIT + 16 COLOR moves
  *                              on every line (~4400 copper writes a frame)
  *   scene 3: like 2, 32 COLOR moves a line (~8800 a frame: Jim Power's worst)
+ *   scene 4: Risky-Woods-like - lores 4 planes, the background made of 8
+ *                              sprites the copper moves along each line:
+ *                              WAIT + 36 SPRxPOS on 176 lines (~6300 a frame)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,7 +41,7 @@ int main(int argc, char **argv)
     aga_reset(a);
 
     int hires = scene == 0;
-    int planes = hires ? 4 : 5;
+    int planes = hires || scene == 4 ? 4 : 5;
     uint32_t bpl = 0x10000, rowb = hires ? 80 : 40;
     /* sprites: 8 sprites, 200 lines tall, data in chip */
     uint32_t spr = 0x80000;
@@ -80,6 +83,17 @@ int main(int argc, char **argv)
             for (int k = 0; k < per; k++) cmove((uint16_t)(0x180 + (k & 31) * 2), (uint16_t)(l * 7 + k));
         }
     }
+    if (scene == 4)
+        /* codetapper's Risky Woods listing: WAIT line,$30 then SPR0-3 five
+           positions and SPR4-7 four, $20 apart, pairs 8 apart */
+        for (int l = 0x38; l < 0xE8; l++) {
+            cwait(l, 0x30);
+            for (int k = 0; k < 5; k++)
+                for (int s = 0; s < 8; s++) {
+                    if (k == 4 && s >= 4) continue;
+                    cmove((uint16_t)(0x140 + s * 8), (uint16_t)((l << 8) | (0x48 + (s >> 1) * 8 + k * 0x20)));
+                }
+        }
     cend();
     aga_custom_wput(a, 0x080, (uint16_t)(cop >> 16));
     aga_custom_wput(a, 0x082, (uint16_t)cop);

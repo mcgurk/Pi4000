@@ -81,12 +81,16 @@ static uint32_t run_seed(uint32_t seed)
         cwait(l, 0x07 + 2 * rr(8));
         int n = busy == 2 ? 8 + rr(32) : rr(6);
         for (int k = 0; k < n; k++) {
-            int what = rr(20);
+            int what = rr(24);
             if (what < 15) cmove((uint16_t)(0x180 + rr(32) * 2), (uint16_t)rnd() & 0xFFF);
             else if (what < 17) cmove(0x102, (uint16_t)rnd());
             else if (what < 18) cmove(0x104, (uint16_t)rnd() & 0x7F);
             else if (what < 19) cmove(0x100, (uint16_t)(con0 ^ (rr(2) ? 0x0400 : 0)));
-            else cwait(l, 0x20 + 2 * rr(0x60));
+            else if (what < 20) cwait(l, 0x20 + 2 * rr(0x60));
+            else if (what < 23) {             /* a sprite pair moved along the line together (Risky Woods) */
+                int pr = rr(4); uint16_t pos = (uint16_t)((l << 8) | (0x40 + rr(0x80)));
+                cmove((uint16_t)(0x140 + pr * 16), pos); cmove((uint16_t)(0x148 + pr * 16), pos);
+            } else cmove((uint16_t)(0x140 + rr(8) * 8), (uint16_t)((l << 8) | (0x40 + rr(0x80))));
         }
     }
     cend();
