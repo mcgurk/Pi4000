@@ -105,7 +105,14 @@ Then, in the source folder:
 scripts/build-kernel.sh     # both kernels (PI=3 or PI=4 in front: only one)
 scripts/setup.sh            # Raspberry Pi firmware, once
 scripts/make-image.sh       # SD image into work/out/
+scripts/make-update.sh      # update package next to it (PI4000-BOOT files, no config.txt)
 ```
+
+The update package `Pi4000vX.XX-update.zip` holds the files of the image's
+boot partition except `config.txt` and `floppy.txt`. Copied over the drive
+PI4000-BOOT of a working card, it brings the card to the new version without
+flashing; the user's files and settings stay. If `image/config.txt` changed
+since the last tag, the script says so.
 
 Nothing here needs root, except installing the packages.
 

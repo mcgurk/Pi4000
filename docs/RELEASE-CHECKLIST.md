@@ -42,3 +42,7 @@ message to the tester instead of guessing.
 - [ ] Built from a clean tree; the 68k driver rebuilt if `tools/bmhd` changed.
 - [ ] What could not be tested here is listed for the tester, plainly.
 - [ ] The release text starts with the log note.
+- [ ] Next to the full image the update package (`scripts/make-update.sh`,
+      `Pi4000vX.XX-update.zip`). If it reports a change in `image/config.txt`,
+      the release text says what to change by hand there, or that the change
+      needs the full image.

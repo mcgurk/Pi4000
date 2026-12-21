@@ -84,8 +84,10 @@ case "${1:-all}" in
         sync_tree; kernels 3 4 500
         bash "$DST/scripts/setup.sh"
         bash "$DST/scripts/make-image.sh"
+        bash "$DST/scripts/make-update.sh"
         mkdir -p "$SRC/work/out"
         cp --sparse=always "$DST"/work/out/*.img "$SRC/work/out/"
+        cp "$DST"/work/out/*-update.zip "$SRC/work/out/"
         echo "In the Windows checkout: work/out/"
         ;;
     pi500)
