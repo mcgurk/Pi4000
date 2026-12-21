@@ -8,6 +8,9 @@
   FAT/exFAT does not store protection bits, comments and dates; the date of new
   files comes from the Amiga's clock. AmigaOS cannot open files over 4 GB in a
   folder (as an `.hdf` it works).
+- **Hard disk files of 1 GiB or more, formatted up to v1.48:** Kickstart 3.1 uses
+  only part of them (a 2000 MB disk: 1023 MB). They stay as they are. For the
+  full size make a new disk (F11 → Drives) and copy the files over.
 - **Sound over the headphone jack:** only on the Pi 3.
 - **WLAN (since v1.28, new):** only WPA2-Personal (password) and open networks,
   no pure WPA3 and no WPA2-Enterprise. The Pi 3B uses the 2.4 GHz band only.
@@ -53,6 +56,12 @@
   motor is off (a few seconds after saving), when changing disks with F12 and
   before a restart. Pulling the power right after saving loses the last
   changes.
+- **Long file names:** the name of an `.adf` file can have at most 63
+  characters, including `.adf`; many TOSEC names are longer. With 64 to 95
+  characters the file is in the F12 list but does not load, with 96 or more it
+  is missing from the list. Remedy: shorten the name. Brackets and spaces are
+  fine. Folders in `amiga/adf` have the same limit of 63 characters. It is
+  similar for `.hdf` and CD images, where the name of the subfolder counts too.
 - **CPU:** always Emu68's 68040 JIT (so an A4000), far faster than a real one.
   F11 → System → CPU speed (since v1.37) brings it down to roughly the speed of
   a 68060 to a 68000; this counts instructions, it is not cycle exact. CPU type and cycle-exact
