@@ -9,11 +9,16 @@ The reference project `db9_gpio_rpi` is a Linux kernel driver and cannot be load
 ## Preconditions
 - [x] Fork exists: `mcgurk/Pi4000`
 - [x] Dedicated branch exists: `feature/gpio-atari-joystick`
-- [ ] Verify which exact pin mapping is wired on the user's Pi 400 (RetroPie/BMC64/custom).
+- [x] User confirmed BMC64 joystick 1, BCM 17 Up / 18 Down / 27 Left / 22 Right / 23 Fire.
 - [ ] Verify the user's joystick is a passive single-fire Atari-compatible DB9 joystick and is wired safely for 3.3V GPIO.
-- [ ] Confirm GPIO pin ownership, alternate functions, SoC GPIO numbering, pull-up setup and memory mapping for Pi4000 running on BCM2711.
-- [ ] Find the actual implementation and active call sites of `aga_virtual_joy_set()`; determine core/thread ownership and whether the path is active on Pi 4/400.
-- [ ] Confirm build environment on the user's Debian development host.
+- [x] Confirm GPIO pin ownership, alternate functions, SoC GPIO numbering, pull-up setup and memory mapping for Pi4000 running on BCM2711.
+- [x] Find the actual implementation and active call sites of `aga_virtual_joy_set()`; determine core/thread ownership and whether the path is active on Pi 4/400.
+- [x] Confirm build environment on the user's Debian development host.
+
+## Status — 1.50-mcgurk-gpio01
+- Milestone 1 passed on the user’s Pi 400 with v1.50-mcgurk-base. Preserve work/backups/Emu68-pi4-1.50-mcgurk-base.img.
+- Milestones 2 and 3 have a test build. Core 2 samples active-low pulled-up inputs via Emu68 device VA 0xf2200000. CNTVCT deadlines target 1 kHz. Publish JOY1DAT (L, L XOR U, R, R XOR D in bits 9,8,1,0) and Fire through index 1 on changes. Bluetooth cannot publish on index 1. USB keyboard and mouse remain on core 1.
+- Host decoder tests passed. The Pi 400 in-game test passed. Bluetooth paired but did not control the game. Port 2 is reserved even when GPIO is idle. Remaining milestone 4 checks are pending. Check external wiring and any custom overlays before hardware testing. Actual cadence under load remains unmeasured.
 
 ## Milestone 1 — clean baseline
 - Clone fork on the Debian build host.
@@ -26,7 +31,7 @@ The reference project `db9_gpio_rpi` is a Linux kernel driver and cannot be load
 - Map Pi4000 BCM2711 GPIO register access: peripheral base, GPIO function-select registers, pull configuration and input-level reads. Respect Pi4000's MMU mappings.
 - Inspect existing bare-metal initialization, scheduling/timers, device ownership and virtual joystick interface.
 - Create a small v1 driver with clearly named GPIO input pins and a 5-bit active-low state.
-- Initially report transitions through a suitable diagnostic mechanism without disturbing emulation timing.
+- Use the existing joystick state and write counters for diagnostics. Avoid per-sample logging.
 
 ## Milestone 3 — Amiga port integration
 - Translate direction switches into the joystick state format expected by Pi4000's emulated Amiga hardware; verify correct handling of diagonal inputs.
@@ -59,3 +64,7 @@ The reference project `db9_gpio_rpi` is a Linux kernel driver and cannot be load
 - `docs/BUILDING.md`: `PI=4 scripts/build-kernel.sh` creates `work/build/Emu68-pi4.img`.
 - Project build may require aarch64 cross-compiler and related tools on Debian.
 - A complete SD-card image also needs the image setup steps from upstream instructions.
+
+## gpio01 references
+
+See the [technical report](docs/GPIO_ATARI_JOYSTICK.md) for wiring, scheduling, build commands, the local Capstone workaround and pending tests. See [release notes](docs/RELEASE-gpio01.md) for the tested kernel checksum and Bluetooth limitation.

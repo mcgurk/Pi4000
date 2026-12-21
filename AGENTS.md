@@ -4,14 +4,14 @@ This fork is used for an incremental, bare-metal GPIO Atari-style joystick imple
 
 ## Scope
 - First version: **one** standard Atari-compatible DB9 joystick, **four directions and one fire button**, connected to Raspberry Pi GPIO.
-- The Amiga should see the joystick on **joystick port 2** (Pi4000 internal port index 1, subject to source verification).
+- The Amiga should see the joystick on **joystick port 2** (verified internal index 1, JOY1DAT).
 - No Linux kernel modules, Linux GPIO APIs, userspace or OS dependencies: Pi4000 is bare metal.
 - Coexistence with USB/Bluetooth game controllers is **out of scope** for this first version. Preserve existing USB keyboard and mouse functionality.
 - Do not implement Genesis/Saturn/CD32/multi-button protocols, menus, button mapping UI or Pi 3/500 GPIO support in this iteration.
-- Confirm the actual BCM GPIO pin mapping with the user before hard-coding it. The user's existing db9_gpio_rpi setup supports multiple layouts; do not assume one.
+- Confirmed db9_gpio_rpi BMC64 joystick 1 uses BCM 17 Up, 18 Down, 27 Left, 22 Right and 23 Fire. Use active-low inputs with internal pull-ups.
 - GPIO is 3.3V only. Do not drive the joystick connector with 5V. Avoid pin conflicts with existing Pi4000 peripherals.
-- Prefer a small isolated driver, simple polling, and integration into the existing virtual joystick interface **after verifying the symbol definition, call context, and memory/core ownership**.
-- Do not assume Linux GPIO memory mapping works unchanged under Pi4000's MMU.
+- Keep bm_gpio_joy isolated to standalone Pi 4/400. Core 2 owns polling (~1 kHz via CNTVCT) and publishes changes through aga_virtual_joy_set(1, ...). Preserve XOR direction encoding, exclude competing port-2 pad writers and run tests/test_pi4_gpio_joy.c.
+- Use Emu68 device VA 0xf2200000 and little-endian accessors. Preserve all unrelated pin fields. See DEVELOPMENT_LOG.md for the pin audit.
 
 ## Working method
 1. Inspect upstream README.md, docs/BUILDING.md, hardware initialization and virtual joystick handling.

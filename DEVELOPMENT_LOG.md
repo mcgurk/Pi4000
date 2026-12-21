@@ -21,3 +21,54 @@
 - Audio/video stability:
 - Diagnostics / problems:
 - Next action:
+
+## 2026-12-21 — Pi 4/400 baseline (v1.50)
+
+- Existing clean checkout on feature/gpio-atari-joystick matched the fork's remote tip 756a6a1339ed81b1ebff370d2a60d8cfa33bd671. No emulator or GPIO source changes.
+- Debian 13.8 x86_64, 4 logical CPUs, host GCC 14.2.0, Make 4.4.1, CMake 3.31.6, Python 3.13.5. Extracted Debian packages locally under ignored work/tools (no sudo). AArch64 GCC/G++ 13.3.0, binutils 2.44, arm64 cross headers, dtc 1.7.2. Local unversioned gcc cross-command points to GCC 13. Added libyaml-0-2 after dtc failed to load libyaml-0.so.2.
+- Stock Release build failed at link time. Capstone external/capstone/Mapping.c has four diagnostic printf calls with unused return values. The bare-metal link lacks printf. Local workaround aliases printf to Emu68 kprintf for this Release build only. This is a build option deviation, not a verified stock binary. The setting persists in the Pi 4 CMake cache. Recheck if callers change.
+- From the repo root, with the local tools present, reproduce after the first stock configuration by running the last two commands below. The first build on a fresh cache is expected to fail as described above.
+
+```bash
+source work/env.sh
+PI=4 scripts/build-kernel.sh
+cmake -S machine/Emu68 -B work/build/cmake-build-pi4 -DCMAKE_EXE_LINKER_FLAGS_RELEASE=-Wl,--defsym,printf=kprintf
+PI=4 scripts/build-kernel.sh
+```
+
+- Success with alias. ELF nm shows printf and kprintf at the same address, aga_virtual_joy_set present and no unresolved symbols. work/build/Emu68-pi4.img matches the decompressed Emu68.img.gz, 5341216 bytes, SHA-256 0b679bcf578e2db63e27500e66642aa2a001c726f64659b724b8bfc5666c6c49.
+- Warnings include .init section attributes, implicit fallthrough in custom.c:503 and an RWX LOAD segment. See work/baseline.log and work/link.log.
+- scripts/run-host-tests.sh (work/tests.log) reported 33 passes including FAT32/exFAT, one known test_rc13_drive_id failure, zero unexpected failures. No SD image or Pi boot, input, audio or video test.
+
+### Input investigation
+
+- scripts/build-kernel.sh disables FRF_USB_HOST and TinyUSB for Pi 4. The build includes machine/arm/bm_xhci.c (core 1, keyboard/mouse HID) and bm_bt.c (Bluetooth service on core 2, joystick setter at line 659). Do not rely on the generic frf_usb.c call as the Pi 4 integration point.
+- machine/arm/aga_glue.c:268 publishes atomic direction and fire state. Index 1 feeds JOY1DAT with keyboard overlay (Amiga port 2). Nonzero fire clears CIA-A bit 7. Multiple producers can overwrite each other. Polling context and ownership still need review.
+- bm_bt.c uses Emu68 peripheral mapping 0xf2000000 + 0x200000 for GPIO with byte swapping and write barriers. BCM2711 pulls use two bits per pin. UART setup touches GPIO 14/15 and 30–33. Verify pin ownership, MMU access, actual wiring and passive 3.3 V compatibility before driver work. No pins selected.
+
+## 2026-12-21 — identifiable Pi 4/400 baseline
+
+- User reports that the first local v1.50 kernel appeared to run normally on Pi 400. Its identity was not confirmed. Saved it as work/build/Emu68-pi4-1.50.img (hash matches the previous entry).
+- Changed VERSION to 1.50-mcgurk-base. scripts/gen-default-cfg.py strips whitespace and writes the string to BM_VERSION in machine/arm/bm_version.h. machine/arm/aga_hvs.c prefixes v and right-aligns the version by text length in the F11 menu and welcome/help screen. No GPIO or emulator logic changes.
+- The suffix works with build-kernel.sh and make-image.sh filename construction. Separate caveat for future update packages: make-update.sh assumes digits and dots when parsing previous image names. Do not rely on its automatic selection or previous-version label with suffixed images. No SD image or update package built.
+- Ran source work/env.sh then PI=4 scripts/build-kernel.sh with the existing Release printf alias. Build passed with the previous RWX linker warning. Verified the standalone string v1.50-mcgurk-base in the binary and compared it byte-for-byte to the decompressed build output.
+- work/build/Emu68-pi4.img and work/build/Emu68-pi4-1.50-mcgurk-base.img share SHA-256 317473d159286e40a6b3b97147de5a3bfd15b63a81431f4a63c45bad3f59ae90. Hardware confirmation pending: boot this kernel and check the upper right of F11 for v1.50-mcgurk-base.
+
+## 2026-12-21 — baseline hardware confirmation
+- User confirmed v1.50-mcgurk-base in the menu on a real Pi 400 and normal operation of all basic functions tested. Saved work/backups/Emu68-pi4-1.50-mcgurk-base.img and verified SHA-256 against the previous entry.
+
+## 2026-12-21 — 1.50-mcgurk-gpio01 test build
+
+- User confirmed db9_gpio_rpi BMC64 joystick 1. BCM GPIO 17 Up, 18 Down, 27 Left, 22 Right, 23 Fire. Active low with internal pull-ups. Passive switches to common ground only. Verify external wiring before use.
+- Checked the BCM2711 ARM Peripherals manual, section 5 (https://datasheets.raspberrypi.com/bcm2711/bcm2711-peripherals.pdf). GPIO bus 0x7e200000, normal Pi 4 physical 0xfe200000. Emu68 src/raspi/start_rpi64.c maps /soc first from VA 0xf2000000 with MMU_ATTR_DEVICE. Use VA 0xf2200000 as in bm_bt.c. Reused support.h rd32le/wr32le and the write barrier pattern. GPFSEL1/2 (+0x04/08) input 000 and pull register 1 (+0xe8) field 01. Only changed fields written at init. One GPLEV0 (+0x34) read per sample.
+- No conflicting use identified in stock Pi 4 configuration. UART 14/15, BT 30–33, WLAN 34–39, PWM 40/41 and SD 48–53 are separate. Shared UART and BT register fields are preserved. Physical PiStorm GPIO bus startup is bypassed by FRF_VIRTUAL_AGA. aga_mode suppresses physical IPL reads. Custom overlays and external circuits were not inspected.
+- CMake selects BM_GPIO_JOY for standalone Pi 4/400 in the non-FRF_USB_HOST path. Core 2 calls bm_gpio_joy_init and bm_gpio_joy_service in the existing AGA service loop (aarch64/start.c). CNTFRQ_EL0 / 1000 ticks per deadline, CNTVCT_EL0 for time. No additional spinning or locks. Missed intervals are skipped. Storage and other work can delay samples.
+- First sample and changes only go to aga_virtual_joy_set(1, joydat, fire). The direction encoding matches bm_bt.c and aga_glue.c joy1_with_keys. Bits 9/8/1/0 are left, left XOR up, right, right XOR down. Fire true clears CIA-A bit 7. Existing keyboard overlay remains. bm_bt.c skips index 1 including autofire and OSD button writes. Pi 4 VL805 xHCI on core 1 handles keyboard and mouse. TinyUSB and generic USB gamepad stack excluded. ELF disassembly confirms the only calls to the joystick setter pass index 0 from pad_out and 1 from GPIO.
+- PI=4 scripts/build-kernel.sh passed using work/env.sh and the previous Release linker alias. Same .init, custom.c fallthrough and RWX warnings. Version string checked and binary compared with decompressed output. work/build/Emu68-pi4.img copied to work/build/Emu68-pi4-1.50-mcgurk-gpio01.img. SHA-256 659d65173d5590b8bea4d0b7281ff3a95c35469e44b8f4b103c8a39cfd1e1d37.
+- scripts/run-host-tests.sh reported 34 passed, one known test_rc13_drive_id failure, zero unexpected failures. New test_pi4_gpio_joy checks 32 switch combinations twice with unrelated pins low/high, also passed with -Wall -Wextra -Werror. Logs in work/gpio01.log and work/gpio01-tests.log.
+- GPIO build hardware tests pending. Confirm F11 version, neutral with joystick unplugged, then power down before connecting. Check port 2 neutral, each direction, diagonals, held/released fire with motion, keyboard, mouse and audio/video under disk activity. Measure cadence if possible. Roll back using the saved baseline if necessary.
+
+## 2026-12-21 — gpio01 hardware test on Raspberry Pi 400
+- User confirmed the Atari GPIO joystick worked in a game. Bluetooth pairing succeeded, but the Bluetooth controller did not control the game.
+- In this build bm_bt.c pad_out skips Amiga port 2 even when GPIO is idle. The selected Bluetooth port and same-game baseline behavior are unknown. No pre-existing Bluetooth fault established.
+- Individual directions, diagonals, fire, input latency, polling jitter, CPU load and audiovisual continuity were not separately reported or measured in this test.
