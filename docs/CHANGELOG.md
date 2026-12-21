@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.49
+
+- **Picture on Pi 400s whose firmware ends the low RAM 1 MB lower** (issue #14): on such a Pi 400 the screen stayed grey – only the Workbench's background colour, no windows, icons, pointer or start logo – while the same card worked on a Pi 4. Its firmware reported the end of the low RAM at 0x3df00000 instead of 0x3e000000; Pi4000 carves the VC4 framebuffer, chip RAM and the output frames off that top, and they all ended up on odd megabytes instead of 2 MB boundaries. The top is now rounded down to 2 MB first, so the layout is the same as on every other Pi (1 MB less RAM for the Pi there). Pis whose top is aligned already – all others seen so far – are not changed at all. The kernel log says `low RAM ends at … - rounded down to 2 MB` when it happens.
+
 ## v1.48
 
 - **CD0 automatic** (issue #12): F11 → Drives → **CD0 automatic** → On. Pi4000's driver then mounts `CD0` at every start with the CD file system ODFileSystem built into it – nothing to install on the Amiga, and it works from any boot floppy, also the Install floppy of a fresh AmigaOS installation from CD. Off by default (an Amiga's own `CD0` stays as it is); `cd0auto=on` in `bm-amiga.ini`. Checked in the CD test bench: off, nothing changes; on, CD0 is announced on unit 4 with 2048-byte blocks, never as a boot drive, and ODFileSystem loads from the driver.
