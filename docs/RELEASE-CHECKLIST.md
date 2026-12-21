@@ -43,6 +43,5 @@ message to the tester instead of guessing.
 - [ ] What could not be tested here is listed for the tester, plainly.
 - [ ] The release text starts with the log note.
 - [ ] Next to the full image the update package (`scripts/make-update.sh`,
-      `Pi4000vX.XX-update.zip`). If it reports a change in `image/config.txt`,
-      the release text says what to change by hand there, or that the change
-      needs the full image.
+      `Pi4000vX.XX-update.7z`), unless the script says the release needs the
+      full image (`config.txt` or `floppy.txt` changed).

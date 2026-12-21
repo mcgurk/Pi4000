@@ -4,7 +4,7 @@ Newest version at the top. Each section can be copied as it is into the text of 
 
 ## v1.46
 
-- **Update package:** next to the full image every release now has `Pi4000vX.XX-update.zip`. Its files are copied over the drive PI4000-BOOT of a card that already runs Pi4000 – no flashing, the Amiga files and the settings (`config.txt`) stay. Built by `scripts/make-update.sh`.
+- **Update package:** next to the full image a release can now have `Pi4000vX.XX-update.7z` (about 2 MB), for a card with the version before. Its files are copied over the drive PI4000-BOOT – no flashing, the Amiga files and the settings (`config.txt`) stay. There is none when a release changes `config.txt`: then the full image is needed. Built by `scripts/make-update.sh`.
 - **Raspberry Pi 500:** tested on the machine: half an hour of sound without dropouts, switching PAL/NTSC in the menu, making hard disk files, and the first start from a new card, also with the v1.44 and v1.45 images; screenshots (Print) work too ([PI500.md](PI500.md)). The separate test card (`pi500-amiga`) now holds only the boot partition, like the normal image. The QEMU test also shows the welcome window.
 - **Raspberry Pi 500, `config.txt`:** `core_freq=250` is now set only for the Pi 3, Zero 2 W and Pi 4, as before for them. Up to v1.45 it stood above the model sections and so also reached the Pi 500, which had been developed and tested without it. Whether it does harm there is not known; this brings the file in line with what was tested. The update package leaves `config.txt` alone: on a Pi 500 either write the full image, or delete the line `core_freq=250` near the top of `config.txt` on the drive PI4000-BOOT.
 
