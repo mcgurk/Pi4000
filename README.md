@@ -289,7 +289,7 @@ The aim is to match the Pi 4 and 400. Details and technical notes:
 |---|---|
 | Start, SD card, settings, Kickstart ROMs, floppies, screenshots (Print) | Works |
 | First start from a new card: the data partition is made | Works (tried with v1.38, v1.44 and v1.45) |
-| HDMI picture, PAL at 50 Hz, smooth scrolling | Works, also switching PAL/NTSC in the menu (use the HDMI socket next to the power socket) |
+| HDMI picture, PAL at 50 Hz, smooth scrolling | Works, also switching PAL/NTSC in the menu (Pi4000 uses only one of the two HDMI sockets, HDMI0 – no picture or only the Pi's rainbow? Try the other socket) |
 | HDMI sound | Works (48 kHz stereo); longest logged run so far: 32 minutes |
 | Hard disks (`.hdf`) | Making a new one in the menu works; using one is not tested yet |
 | Built-in keyboard, USB mouse, menus | Works |
