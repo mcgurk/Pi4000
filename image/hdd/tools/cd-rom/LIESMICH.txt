@@ -31,6 +31,19 @@ Ein vorhandenes CD0 in DEVS:DOSDrivers vorher sichern oder loeschen
 Mit dem eigenen CDFileSystem von OS 3.9 geht es auch: in dessen CD0 nur
 Device und Unit aendern.
 
+NEUINSTALLATION VON CD (von der Install-Diskette)
+-------------------------------------------------
+Auf einem frischen System CD-ROM-Install nicht starten: es wuerde auf die
+Install-Diskette schreiben. Stattdessen CD0 nur fuer diese Sitzung
+anmelden - dabei wird nirgends etwas geschrieben:
+1. F11 -> Laufwerke -> DH1 (oder ein freies DH) -> [tools], dann Speichern.
+2. Von der Install-Diskette starten und eine Shell oeffnen.
+3. Eintippen:
+     Assign L: tools:cd-rom/L ADD
+     Mount tools:cd-rom/DOSDrivers/CD0
+4. CD-Image einlegen: F11 -> Laufwerke -> CD0. Dann wie gewohnt installieren.
+Nach der Installation CD-ROM-Install einmal im neuen System starten.
+
 INHALT
 ------
 CD-ROM-Install            das Installationsskript (AmigaDOS, per IconX)

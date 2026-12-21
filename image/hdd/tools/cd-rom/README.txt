@@ -30,6 +30,19 @@ one for scsi.device unit 2) - then restart instead of "mount". What
 matters in the entry: Device = bmhd.device, Unit = 4.
 OS 3.9's own CDFileSystem works too: change only Device and Unit in its CD0.
 
+NEW INSTALLATION FROM CD (from the Install floppy)
+---------------------------------------------------
+On a fresh system, don't run CD-ROM-Install: it would write onto the
+Install floppy. Mount CD0 just for this session instead - nothing is
+written anywhere:
+1. F11 -> Drives -> DH1 (or a free DH) -> [tools], then Save.
+2. Boot the Install floppy and open a Shell.
+3. Type:
+     Assign L: tools:cd-rom/L ADD
+     Mount tools:cd-rom/DOSDrivers/CD0
+4. Insert the CD image: F11 -> Drives -> CD0. Then install as usual.
+After the installation, run CD-ROM-Install once on the new system.
+
 CONTENTS
 --------
 CD-ROM-Install            the installer (AmigaDOS, through IconX)

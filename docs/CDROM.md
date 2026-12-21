@@ -52,6 +52,34 @@ OS 3.9 has one for `scsi.device` unit 2 – it asks for a restart. Afterwards
 the DH drive can go back to "Off". Works with Workbench 3.0, 3.1, 3.2, 3.5
 and 3.9.
 
+### Installing AmigaOS from CD (from the Install floppy)
+
+On a fresh system there is nothing to install CD0 into yet, and
+CD-ROM-Install would write onto the Install floppy. So for the installation
+mount CD0 just for this session, straight from the `tools` folder – nothing
+is written anywhere:
+
+1. F11 → Drives → a free DH (e.g. DH1) → `[tools]`, then Save (restarts).
+2. Boot the Install floppy (e.g. AmigaOS 3.2's `Install3.2`) and open a Shell.
+3. Type:
+   ```
+   Assign L: tools:cd-rom/L ADD
+   Mount tools:cd-rom/DOSDrivers/CD0
+   ```
+   The `Assign` lets `L:ODFileSystem` be found in the `tools` folder (the
+   68000 build, which runs on every CPU).
+4. Insert the CD image: F11 → Drives → CD0. It shows up as `CD0:` / under its
+   name – install as usual.
+
+After the installation, start the new system and run CD-ROM-Install once
+(above), so that CD0 is there at every start.
+
+This is the same step as on a real Amiga: there, too, the CD0 entry of the
+Install floppy has to be told which controller and unit the CD drive is on.
+With the 3.2 Install floppy that works here as well, without the `tools`
+folder: copy its `CD0` entry and icon to `RAM:`, set the icon's tool types to
+`DEVICE=bmhd.device` and `UNIT=4`, and double-click it there.
+
 ### By hand
 
 In a Shell, in that folder (`cd tools:cd-rom`):
