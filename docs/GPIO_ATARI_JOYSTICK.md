@@ -1,5 +1,15 @@
 # Pi4000 GPIO Atari joystick implementation report
 
+## gpio03 update
+
+The [gpio03 release notes](RELEASE-gpio03.md) cover both connectors, installation and the Pi 400 hardware result. The original single-stick report below describes gpio01. Its port reservations and line references apply to that tag.
+
+In gpio03, core 2 decodes both connectors from one GPLEV0 sample. Connector 1 uses Amiga port 2. Connector 2 shares port 1 with the USB mouse through [bm_port1.h](../machine/arm/bm_port1.h). One atomic word contains JOY0DAT, the visible buttons, ownership and a generation counter. Core 2 publishes stick changes. Core 1 conditionally publishes mouse reports against the previously observed state. Stale reports are discarded. The two low bits of each counter carry joystick direction near the previous mouse position. See [the development log](../DEVELOPMENT_LOG.md) for counter alignment, button suppression and tests.
+
+Relative to 756a6a1 the GPIO driver adds 117 physical lines, the port manager 83 and integration 68 (including four CMake lines). Twelve integration lines were removed. The net increase is 256 lines, counting comments and blank lines and excluding version metadata, tests, scripts and documentation.
+
+## Historical gpio01 report
+
 Version `v1.50-mcgurk-gpio01` • Pi4000 v1.50 fork • Raspberry Pi 4 and 400 (BCM2711)
 
 The first hardware test on a Pi 400 confirmed in-game control with a passive Atari joystick. Bluetooth pairing succeeded, but the paired pad did not control the game. This build reserves Amiga port 2 for GPIO throughout the session. A Pi 4 board has not been tested separately.

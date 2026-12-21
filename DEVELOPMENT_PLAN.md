@@ -8,14 +8,25 @@ Test two passive single-fire Atari joysticks simultaneously on Pi 400, with acti
 | 1 | 17, 18, 27, 22, 23 | Port 2 (index 1) | JOY1DAT, CIA-A PRA bit 7 |
 | 2 | 5, 6, 12, 13, 19 | Port 1 (index 0) | JOY0DAT, CIA-A PRA bit 6 |
 
-## Current milestone — 1.50-mcgurk-gpio02
+## Current milestone — 1.50-mcgurk-gpio03
+
+- [x] Preserve tested gpio02 at local commit d9e1dc2 and in work/backups.
+- [x] Share Amiga port 1 automatically. Core 1 publishes mouse motion and buttons. Core 2 publishes stick 2 through the same atomic state. Port 2 remains independent.
+- [x] Check priority, held and released buttons, counter wrap, scaling, simultaneous writers and original GPIO/keyboard tests on the host.
+- [x] Pi 400 hardware validation confirmed both sticks in two-player games, automatic switching and normal Workbench mouse use afterwards without manual port changes.
+- Normal use alternates devices on port 1. Simultaneous active use of the mouse and stick 2 requires no further arbitration work. Timing under load and individual button edge cases remain unmeasured on hardware.
+- [Release notes and wiring](docs/RELEASE-gpio03.md)
+
+## Previous milestone — 1.50-mcgurk-gpio02
+
+The user confirmed both sticks working on Pi 400. Detailed checks below were not individually reported.
 
 - [x] Preserve gpio01 tag and binary. One Core 2 sample at each nominal 1 ms deadline drives independent state caches. Guard mouse, keyboard joystick and Bluetooth input.
 - [x] Test all 1024 combinations, masks, timing, port assignment, unchanged samples and keyboard events on the host.
 - [ ] Verify on Pi 400 with both sticks detached, then one at a time and together. Check opposing diagonals, both fires held, release one at a time and move/click the mouse while each stick is held. Check neutral, F11, keyboard navigation, audio and video during disk activity.
 - [ ] Check the actual cadence and latency under load. This is a cooperative service, with no hard deadline guarantee.
 
-The build sets BM_GPIO_JOY=2. A future CMake cache setting could expose validated counts 1 and 2. A boot-time selection could instead read one immutable mode before input cores start. Use that mode consistently for pin setup, polling, Bluetooth port ownership, keyboard mapping and mouse forwarding. A live switch would require clearing old fire, direction, button and cached state, restoring pin functions and synchronizing writers. No live switch or new menu is included. For normal guest mouse control use the tested gpio01 kernel.
+The build sets BM_GPIO_JOY=2. A future CMake cache setting could expose validated counts 1 and 2. A boot-time selection could instead read one immutable mode before input cores start. Use that mode consistently for pin setup, polling, Bluetooth port ownership, keyboard mapping and mouse forwarding. A live switch would require clearing old fire, direction, button and cached state, restoring pin functions and synchronizing writers. No live switch or new menu is included. For mouse control in a previously tested build use gpio01. The tested gpio03 build adds automatic switching.
 
 ## Historical gpio01 plan
 
