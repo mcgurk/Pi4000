@@ -1,5 +1,9 @@
 # Pi4000
 
+> **Thank you** to **Paweł Lenart** (hrwath) and **nobody**, both from the
+> [English Amiga Board](https://eab.abime.net/), for their patches: the Pi 500, the A4000 Kickstarts,
+> a much faster chipset core and sprites, and many fixes. Details [below](#origins-thanks-and-licences).
+
 > **Coming from an earlier test image?** If there is a file `log.txt` in the
 > folder `amiga/sys` on the SD card, Pi4000 keeps a diagnostic log. It is only
 > meant for tests and slows the Amiga down a little. Delete it unless you are
