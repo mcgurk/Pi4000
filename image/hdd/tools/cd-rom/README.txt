@@ -8,6 +8,10 @@ from the menu: F11 -> Drives -> CD0.
 To read the CD the Amiga needs, once, a CD file system and an entry CD0.
 Both are in this folder.
 
+EASIEST (Pi4000 v1.48 and newer): F11 -> Drives -> CD0 automatic -> On,
+then Save. Pi4000 then mounts CD0 by itself at every start - nothing to
+install, also from any boot or Install floppy.
+
 HOW TO
 ------
 1. Make the folder "tools" a drive: F11 -> Drives -> DH1 (or a free DH)
@@ -32,6 +36,7 @@ OS 3.9's own CDFileSystem works too: change only Device and Unit in its CD0.
 
 NEW INSTALLATION FROM CD (from the Install floppy)
 ---------------------------------------------------
+Easiest: switch on "CD0 automatic" (above). Otherwise:
 On a fresh system, don't run CD-ROM-Install: it would write onto the
 Install floppy. Mount CD0 just for this session instead - nothing is
 written anywhere:

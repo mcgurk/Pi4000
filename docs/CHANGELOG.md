@@ -2,6 +2,11 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.48
+
+- **CD0 automatic** (issue #12): F11 → Drives → **CD0 automatic** → On. Pi4000's driver then mounts `CD0` at every start with the CD file system ODFileSystem built into it – nothing to install on the Amiga, and it works from any boot floppy, also the Install floppy of a fresh AmigaOS installation from CD. Off by default (an Amiga's own `CD0` stays as it is); `cd0auto=on` in `bm-amiga.ini`. Checked in the CD test bench: off, nothing changes; on, CD0 is announced on unit 4 with 2048-byte blocks, never as a boot drive, and ODFileSystem loads from the driver.
+- **Installing AmigaOS from CD without "CD0 automatic":** [docs/CDROM.md](CDROM.md) and the help texts in `tools/cd-rom` explain how to mount CD0 from the Install floppy for one session, without writing to it.
+
 ## v1.47
 
 - **The Amiga's own address in the home network** (issue #17): F11 → WLAN → **Amiga in network** → *Own address*. The Amiga gets an address from the home router like a real Amiga with a network card, and the PC, other machines and network games reach it – ApolloExplorer, servers on the Amiga, printer and share discovery. Its frames go out with the Pi's hardware address (a WLAN device may send only with its own); DHCP is passed to the router with the broadcast flag. The default stays *Behind the Pi* (10.0.2.15). Setting `amiganet=lan` in `bm-amiga.ini`. Checked with the network test bench (uaenet.device against the router: DHCP, ARP, unicast in and out, mDNS, the Pi's own traffic left alone); not yet on a real home network.

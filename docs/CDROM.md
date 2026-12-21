@@ -30,6 +30,19 @@ needs a CD file system and a mount entry `CD0` for it, as for any CD drive.
 Pi4000 does not write onto your Amiga disks by itself, so this is done once
 by you – with a double-click.
 
+### The easiest way: CD0 automatic (v1.48)
+
+**F11 → Drives → CD0 automatic → On**, then Save (restarts). From then on
+Pi4000's own driver mounts `CD0` at every start, with the CD file system
+ODFileSystem built into it – nothing is installed or written on the Amiga's
+disks, and it works with any Workbench and any boot floppy, also the Install
+floppy of a fresh AmigaOS installation. The drive is never booted from.
+
+It is off by default, so an Amiga with its own `CD0` (installed with the
+installer below, or another CD file system) keeps it. With it on, Pi4000's
+`CD0` comes first, and an own `CD0` in `DEVS:DOSDrivers` cannot be mounted
+any more (that name is taken) – switch one of the two off.
+
 ### The easy way: the installer
 
 A new card has the folder **`amiga/hdd/tools/cd-rom`** with everything needed
@@ -54,7 +67,10 @@ and 3.9.
 
 ### Installing AmigaOS from CD (from the Install floppy)
 
-On a fresh system there is nothing to install CD0 into yet, and
+The simplest way is **CD0 automatic** (above): switch it on, boot the
+Install floppy, and `CD0:` is there.
+
+Without it: on a fresh system there is nothing to install CD0 into yet, and
 CD-ROM-Install would write onto the Install floppy. So for the installation
 mount CD0 just for this session, straight from the `tools` folder – nothing
 is written anywhere:
