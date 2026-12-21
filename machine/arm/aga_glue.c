@@ -289,6 +289,24 @@ void aga_virtual_pad_buttons(int port,uint32_t buttons)
  if(port==1 && (buttons&2u))mask|=0x4000u;
  if(port==1 && (buttons&4u))mask|=0x1000u;
  __atomic_store_n(&frf_pad_potgor[port],mask,__ATOMIC_RELEASE);
+ /* v1.50: the first pad also works the F11 menu - its menu button
+    (F11 -> Controller) opens it, then stick, fire (choose), button 2 (back);
+    the menu button closes it. The game sees nothing of it meanwhile. */
+ {
+    extern volatile int bm_pad_port1, bm_pad_menu_held;
+    if(port==(bm_pad_port1?0:1)){
+        uint16_t j=__atomic_load_n(&frf_joydat[port],__ATOMIC_ACQUIRE);
+        int l=!!(j&0x0200u),r=!!(j&0x0002u),u=l^!!(j&0x0100u),d=r^!!(j&0x0001u);
+        int in=(u?OSDI_UP:0)|(d?OSDI_DOWN:0)|(l?OSDI_LEFT:0)|(r?OSDI_RIGHT:0)
+              |((buttons&1u)?OSDI_A:0)|((buttons&2u)?OSDI_B:0)|(bm_pad_menu_held?OSDI_SEL:0);
+        aga_osd_input(in);
+        if(aga_osd_hide){                         /* the menu has the pad */
+            __atomic_store_n(&frf_joydat[port],0,__ATOMIC_RELEASE);
+            __atomic_fetch_and(&frf_fire_bits,(uint8_t)~(1u<<port),__ATOMIC_ACQ_REL);
+            __atomic_store_n(&frf_pad_potgor[port],0,__ATOMIC_RELEASE);
+        }
+    }
+ }
 }
 void aga_virtual_mouse_update(int dx, int dy, unsigned buttons)
 {
