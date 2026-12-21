@@ -310,6 +310,12 @@ void aga_virtual_pad_buttons(int port,uint32_t buttons)
 }
 void aga_virtual_mouse_update(int dx, int dy, unsigned buttons)
 {
+#if BM_GPIO_JOY == 2
+    /* Both mouse motion and left-button release would overwrite stick 2.
+       Keep the USB host running, but do not publish guest mouse state. */
+    (void)dx; (void)dy; (void)buttons;
+    return;
+#endif
     extern int bm_osd_off_state(void);
     if (bm_osd_off_state()) { dx = 0; dy = 0; buttons = 0; }   /* switching off: no more input */
     {   /* Pi4000: mouse speed (F11 > Controller), the remainder carried on */

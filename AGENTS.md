@@ -3,14 +3,11 @@
 This fork is used for an incremental, bare-metal GPIO Atari-style joystick implementation for Raspberry Pi 400 (BCM2711).
 
 ## Scope
-- First version: **one** standard Atari-compatible DB9 joystick, **four directions and one fire button**, connected to Raspberry Pi GPIO.
-- The Amiga should see the joystick on **joystick port 2** (verified internal index 1, JOY1DAT).
-- No Linux kernel modules, Linux GPIO APIs, userspace or OS dependencies: Pi4000 is bare metal.
-- Coexistence with USB/Bluetooth game controllers is **out of scope** for this first version. Preserve existing USB keyboard and mouse functionality.
-- Do not implement Genesis/Saturn/CD32/multi-button protocols, menus, button mapping UI or Pi 3/500 GPIO support in this iteration.
-- Confirmed db9_gpio_rpi BMC64 joystick 1 uses BCM 17 Up, 18 Down, 27 Left, 22 Right and 23 Fire. Use active-low inputs with internal pull-ups.
+- gpio02 is a two-player test build for standalone BCM2711 Pi 4/400. Preserve the tested gpio01 tag and binary. No Linux APIs, extra layouts or multiple buttons.
+- BMC64 only. In Up, Down, Left, Right, Fire order, connector 1 uses BCM 17/18/27/22/23 (Amiga port 2, index 1). Connector 2 uses 5/6/12/13/19 (port 1, index 0). Both are active-low inputs with pull-ups.
+- BM_GPIO_JOY=2 reserves both ports, including when unplugged. Prevent guest mouse, Bluetooth pad and keyboard joystick writes. Keep ordinary USB keyboard and F11 navigation. Do not promise guest mouse control in dual mode.
 - GPIO is 3.3V only. Do not drive the joystick connector with 5V. Avoid pin conflicts with existing Pi4000 peripherals.
-- Keep bm_gpio_joy isolated to standalone Pi 4/400. Core 2 owns polling (~1 kHz via CNTVCT) and publishes changes through aga_virtual_joy_set(1, ...). Preserve XOR direction encoding, exclude competing port-2 pad writers and run tests/test_pi4_gpio_joy.c.
+- Keep bm_gpio_joy isolated to standalone Pi 4/400. Core 2 owns polling (~1 kHz via CNTVCT) and reads GPLEV0 once per deadline. Publish each changed state via aga_virtual_joy_set(1 - i, ...). Preserve XOR direction encoding and run both tests/test_pi4_gpio_*.c tests.
 - Use Emu68 device VA 0xf2200000 and little-endian accessors. Preserve all unrelated pin fields. See DEVELOPMENT_LOG.md for the pin audit.
 
 ## Working method

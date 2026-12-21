@@ -1,7 +1,23 @@
-# Pi4000: single Atari joystick over GPIO — development plan
+# Pi4000: dual Atari joysticks over GPIO — development plan
 
 ## Objective
-Add one directly GPIO-connected, standard Atari-compatible DB9 joystick to **Pi4000 bare metal on Raspberry Pi 400**. Support Up, Down, Left, Right, diagonals and one Fire button. Amiga software should see it in **Amiga joystick port 2**. No USB/Bluetooth gamepad interoperability required in v1.
+Test two passive single-fire Atari joysticks simultaneously on Pi 400, with active-low inputs and internal pull-ups. BMC64 pins in Up, Down, Left, Right, Fire order:
+
+| Connector | BCM GPIO | Amiga | Guest registers |
+|---|---|---|---|
+| 1 | 17, 18, 27, 22, 23 | Port 2 (index 1) | JOY1DAT, CIA-A PRA bit 7 |
+| 2 | 5, 6, 12, 13, 19 | Port 1 (index 0) | JOY0DAT, CIA-A PRA bit 6 |
+
+## Current milestone — 1.50-mcgurk-gpio02
+
+- [x] Preserve gpio01 tag and binary. One Core 2 sample at each nominal 1 ms deadline drives independent state caches. Guard mouse, keyboard joystick and Bluetooth input.
+- [x] Test all 1024 combinations, masks, timing, port assignment, unchanged samples and keyboard events on the host.
+- [ ] Verify on Pi 400 with both sticks detached, then one at a time and together. Check opposing diagonals, both fires held, release one at a time and move/click the mouse while each stick is held. Check neutral, F11, keyboard navigation, audio and video during disk activity.
+- [ ] Check the actual cadence and latency under load. This is a cooperative service, with no hard deadline guarantee.
+
+The build sets BM_GPIO_JOY=2. A future CMake cache setting could expose validated counts 1 and 2. A boot-time selection could instead read one immutable mode before input cores start. Use that mode consistently for pin setup, polling, Bluetooth port ownership, keyboard mapping and mouse forwarding. A live switch would require clearing old fire, direction, button and cached state, restoring pin functions and synchronizing writers. No live switch or new menu is included. For normal guest mouse control use the tested gpio01 kernel.
+
+## Historical gpio01 plan
 
 ## Why this is a separate driver
 The reference project `db9_gpio_rpi` is a Linux kernel driver and cannot be loaded by bare-metal Pi4000. Reuse its **electrical conventions, Raspberry Pi BCM GPIO pin selection and active-low switch decoding** where appropriate, not its Linux APIs.
@@ -47,7 +63,7 @@ The reference project `db9_gpio_rpi` is a Linux kernel driver and cannot be load
 - No observable audio crackles or video stutter caused by input polling.
 - Record failure logs and fixes; no hardware success claim until tested by user.
 
-## Out of scope for v1
+## Out of scope for gpio01
 - Second joystick, multiple fire buttons, joystick menu control.
 - USB/Bluetooth gamepad coexistence.
 - Pi 3/500 support.
