@@ -2,6 +2,11 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.47
+
+- **The Amiga's own address in the home network** (issue #17): F11 → WLAN → **Amiga in network** → *Own address*. The Amiga gets an address from the home router like a real Amiga with a network card, and the PC, other machines and network games reach it – ApolloExplorer, servers on the Amiga, printer and share discovery. Its frames go out with the Pi's hardware address (a WLAN device may send only with its own); DHCP is passed to the router with the broadcast flag. The default stays *Behind the Pi* (10.0.2.15). Setting `amiganet=lan` in `bm-amiga.ini`. Checked with the network test bench (uaenet.device against the router: DHCP, ARP, unicast in and out, mDNS, the Pi's own traffic left alone); not yet on a real home network.
+- **Network behind the Pi:** source ports below 1024 stay as the Amiga chose them (printers that take LPD jobs only from such ports), except where the Pi's own services answer (53, 67, 68, 80, 123, 137–139, 445).
+
 ## v1.46
 
 - **Update package:** next to the full image a release can now have `Pi4000vX.XX-update.7z` (about 2 MB), for a card with the version before. Its files are copied over the drive PI4000-BOOT – no flashing, the Amiga files and the settings (`config.txt`) stay. There is none when a release changes `config.txt`: then the full image is needed. Built by `scripts/make-update.sh`.

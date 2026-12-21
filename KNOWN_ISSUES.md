@@ -26,9 +26,11 @@
   discovery is switched on there (private network); otherwise type
   `\\PI4000\amiga` straight into the address bar.
 - **Network for the Amiga (since v1.43, new):** `uaenet.device` goes out only
-  through the Pi's WLAN (no cable network). The Amiga sits behind Pi4000's
-  router: it cannot be reached from outside (no servers on the Amiga for the
-  PC), no IPv6. Tested on the bench, not yet on many stacks and programs.
+  through the Pi's WLAN (no cable network), no IPv6. Behind the Pi (the
+  default) the Amiga cannot be reached from outside; with "own address" (v1.47,
+  new) it can, but it then cannot reach the Pi's own file page and share, and a
+  few routers may refuse a second address behind one WLAN device. Tested on the
+  bench, not yet on many stacks and programs.
 - **USB sound card (since v1.22):** only on Pi 4/400, only USB Audio Class 1
   devices (most USB sticks and small sound cards) with 16 bit stereo and 48 or
   44.1 kHz. The card must be plugged in at the start or is found within two
