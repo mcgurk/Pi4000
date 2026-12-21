@@ -2,6 +2,12 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.50
+
+- **Network share on the Mac: files no longer come and go** (issue #21): the Finder showed files in a folder appearing and disappearing every second. Pi4000 gave each file in a listing its place in that listing as its ID, and the Finder tells files apart by that ID: when a file was added or removed – also by the Amiga – the places moved and one file got another's ID. Now the ID comes from the file's path and stays the same. New check in the SMB test bench (`tools/tests/smb/fileid.py`): before, 19 of 39 files changed their ID when others were added; now none.
+- **The Amiga's own Ethernet address** (issue #21): every Amiga had the address `02:50:00:00:00:00` – it was taken from the WLAN chip before the chip knew its own. With "Own address" in the home network the router saw that, and a FritzBox would not give it a fixed IP. Now the address comes from the Pi's serial number: its own for every Pi, the same at every start (`02:50:` and four bytes of the serial number; the log shows it).
+- **Own address in the home network:** should the router ever offer the Amiga the Pi's own address, Pi4000 does not pass it on, so the Pi stays reachable (the log says so).
+
 ## v1.49
 
 - **Picture on Pi 400s whose firmware ends the low RAM 1 MB lower** (issue #14): on such a Pi 400 the screen stayed grey – only the Workbench's background colour, no windows, icons, pointer or start logo – while the same card worked on a Pi 4. Its firmware reported the end of the low RAM at 0x3df00000 instead of 0x3e000000; Pi4000 carves the VC4 framebuffer, chip RAM and the output frames off that top, and they all ended up on odd megabytes instead of 2 MB boundaries. The top is now rounded down to 2 MB first, so the layout is the same as on every other Pi (1 MB less RAM for the Pi there). Pis whose top is aligned already – all others seen so far – are not changed at all. The kernel log says `low RAM ends at … - rounded down to 2 MB` when it happens.
