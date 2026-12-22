@@ -1,4 +1,18 @@
-# Pi4000
+# Pi4000 — dual Atari GPIO joystick fork
+
+This fork's `main` tracks hardware-tested GPIO builds. **1.56-mcgurk-gpio04** is based on [Pi4000 v1.56](https://github.com/simplemusic-repo/Pi4000/tree/v1.56) and was tested on a Raspberry Pi 400. The Pi 4 shares the BCM2711 build but has not been tested separately here.
+
+[Download the tested kernel and SHA-256 checksum](https://github.com/mcgurk/Pi4000/releases/tag/v1.56-mcgurk-gpio04) · [Wiring and controls](docs/GPIO_ATARI.md)
+
+- Two passive Atari/Commodore DB9 joysticks use BMC64 GPIO Config 1, each with four directions and one Fire button. Stick 1 controls Amiga port 2.
+- Port 1 starts with the USB mouse. Use stick 2 to take over. Release it and move or click the mouse to return to Workbench without changing settings.
+- GPIO is always enabled on this build, even without an adapter. Bluetooth gamepad input and keyboard joystick emulation are disabled. The USB keyboard and mouse remain available.
+
+**Before booting**, check `amiga/dat/bm-amiga.ini`. Never assign LEDs to joystick pins, especially `led_power=23` from older examples. A switch could short a driven output to ground. BCM 10/9/11 avoid both sticks. Use passive switches only and leave DB9 power disconnected.
+
+## Original Pi4000 documentation
+
+The upstream instructions below describe the stock controller support and releases. For this fork, use the GPIO notes and download above.
 
 > **Thank you** to **Paweł Lenart** (hrwath) and **nobody**, both from the
 > [English Amiga Board](https://eab.abime.net/), for their patches: the Pi 500, the A4000 Kickstarts,
