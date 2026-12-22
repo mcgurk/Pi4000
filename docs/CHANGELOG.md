@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.53
+
+- **Chip RAM speed in the menu** (issue #24): F11 → System → **Chip RAM speed**: *Real (7 MHz)* - the default, as on a real A4000 - or *Fast*. With *Real*, every access of the CPU to Chip RAM waits for the A4000's 7 MHz bus, as before. Programs that work a lot in Chip RAM crawl then: unpacking with Amelinium made 828,373 such accesses in one log interval, `lha x` in the Shell about 4,000. *Fast* does not hold the CPU back, like Amiberry and WinUAE; timing-sensitive games and demos may then run differently, so it is off unless chosen. Saved in `amiga/dat/bm-amiga.ini` as `chipspeed=real|fast`. Not yet tested on a Pi: how much faster Amelinium becomes is open - each access still goes through Pi4000, only the 7 MHz wait is gone.
+
 ## v1.52
 
 - **CPU speed from the Shell: `CPUSpeed`** (issue #26): a new command in `amiga/hdd/tools/cpuspeed` sets the same speeds as F11 → System → CPU speed - `CPUSpeed A1200`, `CPUSpeed A500`, `CPUSpeed FULL`, `CPUSpeed LIST`, and `CPUSpeed RESTORE` goes back to the speed before the first change. Made for WHDLoad: `ExecuteStartup=CPUSpeed A1200` and `ExecuteCleanup=CPUSpeed RESTORE` in a game's tooltypes run that game like on an A1200 while Workbench stays at full speed. The speed holds until power-off or a change in the menu (the menu wins; then RESTORE has nothing to go back to) and is not saved on the card. It talks to Pi4000 through a new control unit of `bmhd.device` (unit 256); on another Amiga it says so and returns 20. Tested on the PC: the command as it ships on Musashi (`tools/tests/cpuspeed/run.sh`, 11 checks), the driver's control unit (`tools/tests/hd/run.sh`, now 36) and the kernel side (`hd_test cpu`, 9); not yet on a Pi with WHDLoad.

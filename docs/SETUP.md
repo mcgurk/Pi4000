@@ -183,6 +183,12 @@ afterwards. `CPUSpeed LIST` shows all speeds (`FULL`, `A4000`, `A3000`,
 `A1200`, `A500` …), `CPUSpeed` alone the one in use. The speed holds until
 power-off or a change in the menu; it is not saved on the card.
 
+**Chip RAM speed (v1.53):** like a real A4000, Pi4000 lets the CPU reach Chip
+RAM only at 7 MHz (**F11 → System → Chip RAM speed: Real**). Programs that
+work a lot in Chip RAM are slow then, as on the real machine. **Fast** lifts
+that, like Amiberry and WinUAE do – handy for Workbench programs, but games
+and demos that count on the real timing may run differently. Save keeps it.
+
 ## 6. Picture, sound, controllers, network
 
 Everything is in F11; the [README](../README.md#settings-f11) lists every item.
