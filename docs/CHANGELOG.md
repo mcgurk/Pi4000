@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.57
+
+- **Update packages now always bring all Amiga tools** (issue #21): the folder `PI4000` in an update package held only the tools that were new or changed since the version before. A card that skipped a version - for example v1.53 updated with the v1.55 package - never got `WaitNet`, which came with v1.54. Now every update package carries the whole of `amiga/hdd/tools` (CPUSpeed, WaitNet, the CD-ROM and WiFi installers), and `UPDATE.txt` still names the ones that changed. About 1.3 MB more per package.
+
 ## v1.56
 
 - **NTSC screens on a PAL machine: clean sound and full speed again (Pi 4, 400 and 500)** (issue #27): a PAL Amiga switched to an NTSC screen mode (AmigaVision via Prefs → Screen Mode, or any NTSC game) makes 59.3 pictures a second, the HDMI screen stays at 50. Since v1.26 Pi4000 waited after each picture until the screen had taken the one before - so the emulated Amiga could never make more than 50 pictures a second and ran at only 84 % of its speed. The HDMI sound, made from the Amiga's own time, then ran dry 3-4 times a second: music crackled and broke up. The log showed exactly that (50 pictures, 3-4 HDMI sound dropouts a second, only while NTSC was on). Now a picture the screen cannot take yet is left out and the next one is drawn into the same page, so the Amiga keeps its full speed; it is never drawn into the page on screen, which is what the wait was there for. PAL screens are not affected (49.92 pictures on 50 Hz). Tested on the PC (`tools/tests/keeppage/run.sh`, 10 checks, and a timing model of the loop that reproduces the log); not yet on a Pi.
