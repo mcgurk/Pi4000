@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.54
+
+- **WaitNet - wait for the WLAN at the start** (issue #21): the Amiga is at the Workbench after a few seconds, the Pi's WLAN needs 5 to 15 to connect, so an SMB share mounted in `S:User-Startup` came too early and failed on the first start. The new Shell command `WaitNet` (in `amiga/hdd/tools/waitnet`) waits until the WLAN is connected - 30 seconds at most, `WaitNet 60` for longer - and returns at once when it already is. Returns 0 with the network, 5 (WARN) without, so `If NOT WARN` can guard the mount. It asks Pi4000 through `bmhd.device`'s control unit, like `CPUSpeed`. Tested on the PC: the command as it ships on Musashi (`tools/tests/waitnet/run.sh`, 9 checks), the driver (`tools/tests/hd/run.sh`, now 39) and the kernel side (`hd_test cpu`); not yet on a Pi.
+
 ## v1.53
 
 - **Chip RAM speed in the menu** (issue #24): F11 → System → **Chip RAM speed**: *Real (7 MHz)* - the default, as on a real A4000 - or *Fast*. With *Real*, every access of the CPU to Chip RAM waits for the A4000's 7 MHz bus, as before. Programs that work a lot in Chip RAM crawl then: unpacking with Amelinium made 828,373 such accesses in one log interval, `lha x` in the Shell about 4,000. *Fast* does not hold the CPU back, like Amiberry and WinUAE; timing-sensitive games and demos may then run differently, so it is off unless chosen. Saved in `amiga/dat/bm-amiga.ini` as `chipspeed=real|fast`. Not yet tested on a Pi: how much faster Amelinium becomes is open - each access still goes through Pi4000, only the 7 MHz wait is gone.
