@@ -105,6 +105,8 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
 - **WaitNet** (v1.54): waits in `S:User-Startup` until the Pi's WLAN is
   connected, so an SMB share mounted at the start no longer comes too early.
   In `amiga/hdd/tools/waitnet`, copy it to `C:` once
+- [Two BMC64 Atari joysticks](docs/GPIO_ATARI.md) on Pi 4/400, with automatic
+  USB mouse switching. Check the LED pin assignments before connecting.
 - **LEDs in your own case** (v1.54): power, drive and WLAN LEDs on the Pi's
   GPIO pins, set in `bm-amiga.ini` – the power LED dims with the audio filter,
   as on the real Amiga ([docs/LEDS.md](docs/LEDS.md))

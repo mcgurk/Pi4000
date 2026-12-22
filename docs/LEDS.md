@@ -13,12 +13,15 @@ lights, like an A3000 or A4000 front. Pi 3, 4 and 400; not yet on the Pi 500
 ## Setting it up
 
 Open `amiga/dat/bm-amiga.ini` on the drive **PI4000** and add the GPIO
-numbers (BCM numbering, as in `pinout` on Raspberry Pi OS), for example:
+numbers (BCM numbering, as in `pinout` on Raspberry Pi OS). With
+[BMC64 joysticks](GPIO_ATARI.md), keep all ten joystick pins as inputs.
+In particular, GPIO 23 is Fire. Assigning it to an LED risks shorting an
+output to ground. An example avoiding both joysticks is
 
 ```
-led_power=23
-led_disk=24
-led_wlan=25
+led_power=10
+led_disk=9
+led_wlan=11
 ```
 
 Leave out the ones you don't have. Further:
