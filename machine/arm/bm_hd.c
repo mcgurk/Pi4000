@@ -903,11 +903,16 @@ volatile uint64_t bm_hd_last_req;     /* when the Amiga last used a drive (switc
 static int cpu_saved = -1, cpu_set = -1;
 static void cpu_service(volatile struct bmhd_shared *s)
 {
-    extern int bm_cpu_speed_get(void), bm_cpu_speed_set(int i);
-    int cur = bm_cpu_speed_get();
+    extern int bm_cpu_speed_get(int *pending), bm_cpu_speed_set(int i);
+    extern void frf_speed_kick(void);
+    static uint32_t issued;
+    int pending;
+    int cur = bm_cpu_speed_get(&pending);
     if (cpu_saved >= 0 && cur != cpu_set) cpu_saved = -1;          /* the menu changed it */
     uint32_t r = s->cpu_req;
-    if (r) {
+    if (!r) issued = 0;
+    if (r && r != issued) {
+        issued = r;
         __asm__ volatile("dmb ish" ::: "memory");
         if (r == BMHD_CPU_RESTORE) {
             if (cpu_saved >= 0) bm_cpu_speed_set(cpu_saved);
@@ -916,8 +921,12 @@ static void cpu_service(volatile struct bmhd_shared *s)
             if (cpu_saved < 0) cpu_saved = cur;
             cpu_set = (int)r - 1;
         }
-        cur = bm_cpu_speed_get();
+        cur = bm_cpu_speed_get(&pending);
+        if (pending) frf_speed_kick();
     }
+    /* Never block the disk service or replay a request over a menu edit. */
+    if (pending || s->cpu_req != r) return;
+    issued = 0;
     uint32_t c = (uint32_t)cur | (cpu_saved >= 0 ? BMHD_CPU_SAVED : 0u);
     if (s->cpu_cur != c) s->cpu_cur = c;
     if (r) { __asm__ volatile("dmb ish" ::: "memory"); s->cpu_req = 0; }

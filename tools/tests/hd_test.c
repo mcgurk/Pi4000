@@ -18,13 +18,23 @@ uint32_t vid_memory;
 static volatile struct bmhd_shared *pg;
 /* v1.52: bm_hd.c asks bm_cfg.c for the CPU speed (C:CPUSpeed) */
 void bm_anet_attach(volatile struct bmhd_net *n) { (void)n; }   /* v1.43: no network in the test */
-static int t_speed;
-int bm_cpu_speed_get(void) { return t_speed; }
 /* v1.54: bm_hd.c asks bm_wlan.c / bm_net.c for C:WaitNet */
 static int t_wlan; static const char *t_ip;
 int bm_wlan_state(void) { return t_wlan; }
 int bm_net_ip(char *out) { if (!t_ip) return 0; strcpy(out, t_ip); return 1; }
-int bm_cpu_speed_set(int i) { if (i < 0 || i >= 10) return -1; t_speed = i; return 0; }
+#include "../../machine/arm/frf_cpu_speed.h"
+#include "../../machine/arm/bm_cfg.h"
+uint32_t frf_cpu_ips;
+static int kicks;
+void frf_speed_kick(void) { kicks++; }
+
+static void cpu_boundary(void)
+{
+    static frf_thr_t thr;
+    uint32_t r = frf_cpu_ips;
+    frf_thr_step(&thr, 100, 100, r & ~FRF_SPEED_PENDING, 54000000);
+    if (r & FRF_SPEED_PENDING) frf_speed_ack(r);
+}
 static unsigned long nreq;
 static const char *cur_what = "";
 
@@ -151,18 +161,44 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "cpu")) {                  /* v1.52: C:CPUSpeed, the kernel side */
         int bad = 0;
 #define CPU(r, want, what) do { pg->cpu_req = (r); bm_hd_service(); \
+        if (frf_cpu_ips & FRF_SPEED_PENDING) { \
+            if (pg->cpu_req != (r)) bad++; \
+            cpu_boundary(); bm_hd_service(); } \
         int ok = pg->cpu_req == 0 && pg->cpu_cur == (uint32_t)(want); \
         printf("%s %s (cur %05x)\n", ok ? "ok " : "!! ", what, pg->cpu_cur); bad += !ok; } while (0)
         CPU(0, 0, "asked: full");
-        CPU(8, 7 | BMHD_CPU_SAVED, "A1200 set, full kept for RESTORE");
+        pg->cpu_req = 8;
+        bm_hd_service();
+        bm_hd_service();
+        if (pg->cpu_req != 8 || pg->cpu_cur || kicks != 1 ||
+            frf_cpu_ips != (FRF_SPEED_PENDING | 2800000u)) bad++;
+        cpu_boundary();
+        CPU(8, 7 | BMHD_CPU_SAVED, "A1200 acknowledged only after CPU boundary");
+        CPU(8, 7 | BMHD_CPU_SAVED, "same speed, no new transition");
+        if (kicks != 1) bad++;
         CPU(10, 9 | BMHD_CPU_SAVED, "A500 set, still full kept");
         CPU(BMHD_CPU_RESTORE, 0, "RESTORE: full again");
         CPU(BMHD_CPU_RESTORE, 0, "RESTORE twice: stays");
         CPU(99, 0, "unknown speed: nothing changes");
         CPU(8, 7 | BMHD_CPU_SAVED, "A1200 again");
-        t_speed = 3;                                 /* the menu */
+        CPU(BMHD_CPU_RESTORE, 0, "A1200 to RESTORE");
+        CPU(8, 7 | BMHD_CPU_SAVED, "Full to A1200");
+        CPU(1, BMHD_CPU_SAVED, "A1200 to Full");
+        CPU(8, 7 | BMHD_CPU_SAVED, "Full to A1200 again");
+        for (int i = 0; i < 4; i++) bm_osd_cpuspeed_step(-1);
+        cpu_boundary();
         CPU(0, 3, "changed in the menu: the menu wins, nothing kept");
         CPU(BMHD_CPU_RESTORE, 3, "RESTORE after the menu: stays");
+        pg->cpu_req = 8;
+        bm_hd_service();
+        uint32_t stale = frf_cpu_ips;
+        bm_osd_cpuspeed_step(1);
+        frf_speed_ack(stale);
+        bm_hd_service();
+        if (pg->cpu_req != 8 || frf_cpu_ips != (FRF_SPEED_PENDING | 1400000u)) bad++;
+        cpu_boundary();
+        CPU(8, 8, "menu supersedes a pending command");
+        CPU(BMHD_CPU_RESTORE, 8, "no stale restore");
 #define NET(w, ip, want, wantip, what) do { t_wlan = (w); t_ip = (ip); pg->net_req = 1; bm_hd_service(); \
         int ok = pg->net_req == 0 && pg->net_state == (want) && pg->net_ip == (uint32_t)(wantip); \
         printf("%s %s (state %u ip %08x)\n", ok ? "ok " : "!! ", what, pg->net_state, pg->net_ip); bad += !ok; } while (0)
