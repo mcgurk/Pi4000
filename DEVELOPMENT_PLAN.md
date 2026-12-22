@@ -8,7 +8,14 @@ Test two passive single-fire Atari joysticks simultaneously on Pi 400, with acti
 | 1 | 17, 18, 27, 22, 23 | Port 2 (index 1) | JOY1DAT, CIA-A PRA bit 7 |
 | 2 | 5, 6, 12, 13, 19 | Port 1 (index 0) | JOY0DAT, CIA-A PRA bit 6 |
 
-## Current milestone — 1.50-mcgurk-gpio03
+## Current milestone — 1.52-mcgurk-gpio04
+
+- [x] Branch from tested gpio03, merge exactly upstream v1.52 and verify gpio03 input sources and tests are unchanged.
+- [x] Check a clean Pi 4 build, confirm the local Capstone workaround is still needed on this host and run the host, SCSI and CPU speed tests.
+- [ ] On Pi 400 verify the F11 version, keyboard, mouse at startup, both sticks in a two-player game, and automatic return to Workbench mouse control without a port setting change. Repeat with disk activity and check audio/video.
+- [ ] For optional CPUSpeed testing copy image/hdd/tools/cpuspeed and cpuspeed.info to amiga/hdd/tools on the data volume. Test LIST, A1200 and RESTORE. Replacing the kernel alone does not install this Amiga-side command.
+
+## Previous milestone — 1.50-mcgurk-gpio03
 
 - [x] Preserve tested gpio02 at local commit d9e1dc2 and in work/backups.
 - [x] Share Amiga port 1 automatically. Core 1 publishes mouse motion and buttons. Core 2 publishes stick 2 through the same atomic state. Port 2 remains independent.

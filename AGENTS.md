@@ -14,7 +14,7 @@ This fork is used for an incremental, bare-metal GPIO Atari-style joystick imple
 1. Inspect upstream README.md, docs/BUILDING.md, hardware initialization and virtual joystick handling.
 2. First build the unmodified Pi 4/400 kernel as a baseline.
 3. Produce a small proposed patch with clear test instructions and diagnostics.
-4. Use development branch feature/gpio-atari-joystick; do not commit experimental GPIO functionality directly to main.
+4. Use feature/gpio-atari-joystick-v152 for v1.52 integration. Preserve feature/gpio-atari-joystick at gpio03 and leave main untouched.
 5. Keep changes minimal and reversible; preserve original input code unless necessary.
 6. Run available host tests and build checks; state what has not been tested on hardware.
 7. Do not commit proprietary Kickstart ROMs, disk images containing licensed software, credentials, or personal environment details.
