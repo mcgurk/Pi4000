@@ -16,10 +16,13 @@ Open `amiga/dat/bm-amiga.ini` on the drive **PI4000** and add the GPIO
 numbers (BCM numbering, as in `pinout` on Raspberry Pi OS), for example:
 
 ```
-led_power=23
-led_disk=24
-led_wlan=25
+led_power=10
+led_disk=9
+led_wlan=11
 ```
+
+These are header pins 19, 21 and 23, side by side, with a ground at pin 20
+and pin 25. Any other free GPIO works too.
 
 Leave out the ones you don't have. Further:
 
@@ -28,6 +31,12 @@ Leave out the ones you don't have. Further:
 - `led_power_dim=off` – the power LED stays bright, whatever the filter does.
 
 Allowed are the header's GPIO 2 to 27, except 14 and 15 (the serial port).
+
+**Joystick adapters:** adapters for Commodore/Atari joysticks made for BMC64
+(its GPIO Config 1) use GPIO 17, 18, 27, 22, 23 (port 1) and 5, 6, 12, 13, 19
+(port 2), and BMC64's menu buttons GPIO 4, 8, 16, 20, 21, 24, 25 and 26. Keep
+the LEDs off those pins if such an adapter is on the header - 9, 10 and 11
+above are free of all of them (issue #32).
 The log (`amiga/sys/log.txt`) says at the start which LED sits on which pin,
 or why one was left off.
 

@@ -4,6 +4,7 @@ Newest version at the top. Each section can be copied as it is into the text of 
 
 ## v1.57
 
+- **LED example pins moved to GPIO 10, 9 and 11** (issue #32): the example in `docs/LEDS.md` and `bm-amiga.ini` used GPIO 23, 24 and 25, and 23 is the fire button of port 1 on BMC64-style joystick adapters (24 and 25 are its menu buttons). The new pins clash with neither; `docs/LEDS.md` lists the pins such adapters use. Only the example changed: pins already set in the ini stay as they are.
 - **Update packages now always bring all Amiga tools** (issue #21): the folder `PI4000` in an update package held only the tools that were new or changed since the version before. A card that skipped a version - for example v1.53 updated with the v1.55 package - never got `WaitNet`, which came with v1.54. Now every update package carries the whole of `amiga/hdd/tools` (CPUSpeed, WaitNet, the CD-ROM and WiFi installers), and `UPDATE.txt` still names the ones that changed. About 1.3 MB more per package.
 
 ## v1.56
