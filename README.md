@@ -1,5 +1,12 @@
 # Pi4000
 
+<p align="center">
+  <a href="https://pi4000.com/"><b>🌐&nbsp;pi4000.com</b></a> – the website with all guides:
+  <a href="https://pi4000.com/download/">Download</a> ·
+  <a href="https://pi4000.com/">Get started</a> ·
+  <a href="https://pi4000.com/whats-new/">What's new</a>
+</p>
+
 > **Thank you** to **Paweł Lenart** (hrwath) and **nobody**, both from the
 > [English Amiga Board](https://eab.abime.net/), for their patches: the Pi 500, the A4000 Kickstarts,
 > a much faster chipset core and sprites, and many fixes. Details [below](#origins-thanks-and-licences).
