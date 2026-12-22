@@ -124,8 +124,21 @@ void pi500_hold(void)
 }
 #else
 void pi500_putc(char c) { (void)c; }
-void pi500_hold(void) { pi500_hdmi_start(); }
-static void text_on(void) {}
+/* USB starts here as with the messages: this order is the one tested */
+void pi500_hold(void)
+{
+    phase = 8;
+    pi500_usb_start();
+    phase = 9;
+    pi500_hdmi_start();
+}
+static void text_on(void)                       /* black, whatever the firmware left there */
+{
+    if (!nfound) return;
+    volatile uint32_t *p = (volatile uint32_t *)PHYS(found[0].base);
+    for (uint32_t i = 0; i < found[0].pitch * found[0].h / 4; i++) p[i] = 0;
+    arm_flush_cache((uintptr_t)p, found[0].pitch * found[0].h);
+}
 static void text_off(void) {}
 #endif
 
@@ -147,6 +160,8 @@ static uint32_t num(of_node_t *n, const char *name)
     of_property_t *p = dt_find_property(n, name);
     return p && p->op_length == 4 ? BE32(*(uint32_t *)p->op_value) : 0;
 }
+
+#include "pi500_wlan.h"
 
 /* The firmware's picture: /chosen/framebuffer@..., 16 bit (config.txt); 32 bit
    is taken as well */
@@ -280,6 +295,7 @@ void pi500_tree(void)
     int sc = dt_get_property_value_u32(root, "#size-cells", 2, FALSE);
     if (!dt_find_node("/memory")) pi500_fail(3);
     find_screens();
+    pi500_wlan_tree();
     phase = 3;
     text_on();
     phase = 4;
@@ -326,6 +342,7 @@ void pi500_platform_init(void)
     choose_screen();
     pi500_usb_map();
     pi500_hdmi_map();
+    pi500_wlan_map();
     phase = 7;
 }
 
