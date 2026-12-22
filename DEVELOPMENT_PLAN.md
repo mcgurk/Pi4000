@@ -12,6 +12,7 @@ Test two passive single-fire Atari joysticks simultaneously on Pi 400, with acti
 
 - [x] Integrate the exact v1.56 tag, preserve the v1.52 hardware test build and check the isolated upstream patch against a clean baseline.
 - [x] Verify default LED inactivity and non-overlapping pin assignments with simulated registers. [Wiring and configuration](docs/GPIO_ATARI.md).
+- [x] Tester confirmed the v1.56 GPIO kernel works on a Raspberry Pi 400. Detailed checks below remain unconfirmed.
 - [ ] Before power-up inspect the existing card's LED settings. First test without LEDs, then optionally with free GPIO 10, 9 and 11. Never test a conflict on hardware.
 - [ ] Check F11, both players, Fire, diagonals, keyboard, mouse at boot and Workbench return. Repeat under disk/WLAN load, after resets and with NTSC on 50 Hz HDMI. Record any timing or audio regressions.
 - [ ] Before proposing upstream, agree on pin conflict reporting and whether always-on GPIO with disabled Bluetooth gamepad and keyboard joystick routes is acceptable. No new UI or layouts.
