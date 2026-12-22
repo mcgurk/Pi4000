@@ -161,9 +161,14 @@ void frf_native_keyboard_report(struct frf_native_keyboard *s,
        fire, not a key: alone it never reaches the Amiga - games paused on
        it. Only with another key (Ctrl+C in a Shell) does the Amiga get it,
        just before that key. Keypad 0/5 (keypad layout) stay out entirely. */
-    extern volatile int bm_kbjoy_layout;
     static uint8_t fire_mod_sent;
+#if BM_GPIO_JOY == 2
+    /* The two physical sticks own both ports. Pass fire keys as normal keys. */
+    const int kl = 0;
+#else
+    extern volatile int bm_kbjoy_layout;
     const int kl = bm_kbjoy_layout;
+#endif
     const uint8_t fire_mod = kl == 1 ? 0x01u : kl == 3 ? 0x04u : 0u;
     for (unsigned i=0; i<8; ++i) {
         uint8_t bit = (uint8_t)(1u << i);
@@ -222,10 +227,9 @@ void frf_native_keyboard_report(struct frf_native_keyboard *s,
     s->reports++;
     {   /* BM-Amiga: keyboard joystick on port 2, as in Amiberry / BMCA. The
            keys still reach the Amiga as keys (pinball games need them). */
-        extern volatile int bm_kbjoy_layout;
         extern void aga_virtual_kbjoy_set(unsigned dirs, unsigned fire) __attribute__((weak));
         unsigned d = 0, f = 0;
-        switch (bm_kbjoy_layout) {
+        switch (kl) {
         case 1:                                  /* arrows + left Ctrl */
             d = (contains(keys,0x52u) ? 1u : 0u) | (contains(keys,0x51u) ? 2u : 0u) |
                 (contains(keys,0x50u) ? 4u : 0u) | (contains(keys,0x4Fu) ? 8u : 0u);

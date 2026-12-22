@@ -656,6 +656,11 @@ static void pad_out(void)
     int p2 = bm_pad_port1 ? 0 : 1;               /* like the first USB pad */
     uint16_t joy = (uint16_t)((left ? 0x0200u : 0u) | ((left ^ up) ? 0x0100u : 0u) |
                               (right ? 0x0002u : 0u) | ((right ^ down) ? 0x0001u : 0u));
+#ifdef BM_GPIO_JOY
+    /* GPIO owns port 2 and, in dual mode, port 1. Skip autofire and the OSD button path too:
+       the latter can clear JOY1DAT and fire while the menu is open. */
+    if (p2 == 1 || BM_GPIO_JOY == 2) return;
+#endif
     aga_virtual_joy_set(p2, joy, (l & 1u) != 0u);
     aga_virtual_pad_auto(p2, autof);
     aga_virtual_pad_buttons(p2, l);

@@ -445,6 +445,9 @@ uint32_t aga_chip_size = 0;
 int aga_mode = 0;
 #ifdef AGA_PISTORM
 #include "aga_glue.h"
+#ifdef BM_GPIO_JOY
+#include "bm_gpio_joy.h"
+#endif
 #endif
 
 void serial_writer();
@@ -571,7 +574,13 @@ void secondary_boot(void)
         aga_evstream_on();
         extern void bm_hd_service(void);
         extern void aga_pwm_service(void);
+#ifdef BM_GPIO_JOY
+        bm_gpio_joy_init();
+#endif
         for (;;) {
+#ifdef BM_GPIO_JOY
+            bm_gpio_joy_service();
+#endif
             aga_hvs_service();
             aga_hdmi_service();
             bm_hd_service();        /* the Amiga's hard disk images (bm_hd.c) */

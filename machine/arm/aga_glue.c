@@ -183,8 +183,21 @@ static inline void unlock(void)
 #ifdef FRF_VIRTUAL_AGA
 static volatile uint16_t frf_joydat[2];
 static volatile uint8_t frf_fire_bits;
+#if BM_GPIO_JOY == 2
+#include "bm_port1.h"
+static struct bm_port1 port1;
+static inline uint8_t port1_buttons(void)
+{
+    return bm_p1_buttons(bm_p1_read(&port1));
+}
+#else
 static volatile uint8_t frf_mouse_buttons;
 static volatile uint8_t frf_mouse_x, frf_mouse_y;
+static inline uint8_t port1_buttons(void)
+{
+    return __atomic_load_n(&frf_mouse_buttons, __ATOMIC_ACQUIRE);
+}
+#endif
 /* Host input -> emulated Amiga readback telemetry. Atomic because Pi3
    TinyUSB lives on CPU1 and 68k custom register emulation on CPU0. */
 static volatile uint32_t frf_guest_joy1_reads, frf_guest_ciaa_reads;
@@ -249,21 +262,27 @@ static int autofire_phase(void)
     uint64_t frame = t / (f / 50u);
     return ((frame / half[r < 3 ? r : 1]) & 1u) == 0;
 }
-static uint8_t frf_virtual_ciaa_buttons_value(void)
+static uint8_t frf_virtual_ciaa_buttons_value(uint8_t buttons)
 {
     extern volatile int bm_kb_auto;
     uint8_t v = 0xC0u;
     uint8_t ab = __atomic_load_n(&pad_auto_bits, __ATOMIC_ACQUIRE);
     int kf = __atomic_load_n(&kbjoy_fire, __ATOMIC_ACQUIRE);
     int ph = (ab || (kf && bm_kb_auto)) ? autofire_phase() : 0;
-    if ((frf_fire_bits & 1u) || ((ab & 1u) && ph)) v &= (uint8_t)~0x40u;
-    if ((frf_fire_bits & 2u) || (kf && (!bm_kb_auto || ph)) || ((ab & 2u) && ph)) v &= (uint8_t)~0x80u;
+    uint8_t fire = __atomic_load_n(&frf_fire_bits, __ATOMIC_ACQUIRE);
+#if BM_GPIO_JOY == 2
+    fire = (fire & 2u) | (buttons & 1u);
+#else
+    (void)buttons;
+#endif
+    if ((fire & 1u) || ((ab & 1u) && ph)) v &= (uint8_t)~0x40u;
+    if ((fire & 2u) || (kf && (!bm_kb_auto || ph)) || ((ab & 2u) && ph)) v &= (uint8_t)~0x80u;
     return v;
 }
 uint8_t aga_virtual_ciaa_buttons(void)
 {
     __atomic_fetch_add(&frf_guest_ciaa_reads,1u,__ATOMIC_RELAXED);
-    return frf_virtual_ciaa_buttons_value();
+    return frf_virtual_ciaa_buttons_value(port1_buttons());
 }
 void aga_virtual_joy_set(int port, uint16_t joydat, int fire)
 {
@@ -271,6 +290,12 @@ void aga_virtual_joy_set(int port, uint16_t joydat, int fire)
     {   extern int bm_osd_off_state(void);
         if (bm_osd_off_state()) { joydat = 0; fire = 0; }   /* switching off: no more input */
     }
+#if BM_GPIO_JOY == 2
+    if (port == 0) {
+        bm_p1_joystick(&port1, joydat, fire);
+        return;
+    }
+#endif
     __atomic_store_n(&frf_joydat[port], joydat, __ATOMIC_RELEASE);
     if(port==1)
         __atomic_fetch_add(&frf_host_joy1_writes,1u,__ATOMIC_RELAXED);
@@ -312,6 +337,10 @@ void aga_virtual_mouse_update(int dx, int dy, unsigned buttons)
 {
     extern int bm_osd_off_state(void);
     if (bm_osd_off_state()) { dx = 0; dy = 0; buttons = 0; }   /* switching off: no more input */
+#if BM_GPIO_JOY == 2
+    extern volatile int bm_mouse_pct;
+    bm_p1_mouse(&port1, dx, dy, buttons, bm_mouse_pct);
+#else
     {   /* Pi4000: mouse speed (F11 > Controller), the remainder carried on */
         extern volatile int bm_mouse_pct;
         static int rx, ry;
@@ -330,11 +359,11 @@ void aga_virtual_mouse_update(int dx, int dy, unsigned buttons)
     frf_mouse_buttons = (uint8_t)buttons;
     if (buttons & 1u) __atomic_fetch_or(&frf_fire_bits, 1u, __ATOMIC_ACQ_REL);
     else              __atomic_fetch_and(&frf_fire_bits, (uint8_t)~1u, __ATOMIC_ACQ_REL);
+#endif
 }
-static uint16_t frf_virtual_potgor_value(void)
+static uint16_t frf_virtual_potgor_value(uint8_t mb)
 {
     uint16_t pg = __atomic_load_n(&frf_potgo, __ATOMIC_ACQUIRE);
-    uint8_t mb = __atomic_load_n(&frf_mouse_buttons, __ATOMIC_ACQUIRE);
     extern int frf_usb_early_startup_active(void);
     if (frf_usb_early_startup_active()) mb |= 3u;
     uint16_t pad = __atomic_load_n(&frf_pad_potgor[0],__ATOMIC_ACQUIRE) |
@@ -344,8 +373,9 @@ static uint16_t frf_virtual_potgor_value(void)
 
 void aga_virtual_pad_line_snapshot(uint8_t *pra, uint16_t *potgor)
 {
-    if (pra) *pra = frf_virtual_ciaa_buttons_value();
-    if (potgor) *potgor = frf_virtual_potgor_value();
+    uint8_t buttons = port1_buttons();
+    if (pra) *pra = frf_virtual_ciaa_buttons_value(buttons);
+    if (potgor) *potgor = frf_virtual_potgor_value(buttons);
 }
 
 #endif
@@ -357,12 +387,16 @@ static uint16_t hook_ext_read(void *u, uint32_t reg)
     /* FRF v0.10.15 STANDALONE FIREWALL.
        ext_read is now a host-input/default provider only.  No register read
        may escape to ps_read_* or to a donor Amiga chipset. */
+#if BM_GPIO_JOY == 2
+    if (reg == JOY0DAT) return (uint16_t)bm_p1_read(&port1);
+#else
     if (reg == JOY0DAT) return __atomic_load_n(&frf_joydat[0], __ATOMIC_ACQUIRE);
+#endif
     if (reg == JOY1DAT) {
         __atomic_fetch_add(&frf_guest_joy1_reads,1u,__ATOMIC_RELAXED);
         return joy1_with_keys(__atomic_load_n(&frf_joydat[1], __ATOMIC_ACQUIRE));
     }
-    if (reg == POTGOR) return frf_virtual_potgor_value();
+    if (reg == POTGOR) return frf_virtual_potgor_value(port1_buttons());
     /* No receive-side serial device is attached. Real Paula reports the
        transmitter empty/shift-register empty bits; returning $FFFF here was
        a hybrid stub leak and is not a valid virtual-Paula state. */
