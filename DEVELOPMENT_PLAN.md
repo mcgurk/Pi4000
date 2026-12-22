@@ -8,7 +8,15 @@ Test two passive single-fire Atari joysticks simultaneously on Pi 400, with acti
 | 1 | 17, 18, 27, 22, 23 | Port 2 (index 1) | JOY1DAT, CIA-A PRA bit 7 |
 | 2 | 5, 6, 12, 13, 19 | Port 1 (index 0) | JOY0DAT, CIA-A PRA bit 6 |
 
-## Current milestone — 1.52-mcgurk-gpio04
+## Current milestone — 1.56-mcgurk-gpio04
+
+- [x] Integrate the exact v1.56 tag, preserve the v1.52 hardware test build and check the isolated upstream patch against a clean baseline.
+- [x] Verify default LED inactivity and non-overlapping pin assignments with simulated registers. [Wiring and configuration](docs/GPIO_ATARI.md).
+- [ ] Before power-up inspect the existing card's LED settings. First test without LEDs, then optionally with free GPIO 10, 9 and 11. Never test a conflict on hardware.
+- [ ] Check F11, both players, Fire, diagonals, keyboard, mouse at boot and Workbench return. Repeat under disk/WLAN load, after resets and with NTSC on 50 Hz HDMI. Record any timing or audio regressions.
+- [ ] Before proposing upstream, agree on pin conflict reporting and whether always-on GPIO with disabled Bluetooth gamepad and keyboard joystick routes is acceptable. No new UI or layouts.
+
+## Previous milestone — 1.52-mcgurk-gpio04
 
 - [x] Branch from tested gpio03, merge exactly upstream v1.52 and verify gpio03 input sources and tests are unchanged.
 - [x] Check a clean Pi 4 build, confirm the local Capstone workaround is still needed on this host and run the host, SCSI and CPU speed tests.
