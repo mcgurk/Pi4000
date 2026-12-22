@@ -183,6 +183,12 @@ afterwards. `CPUSpeed LIST` shows all speeds (`FULL`, `A4000`, `A3000`,
 `A1200`, `A500` …), `CPUSpeed` alone the one in use. The speed holds until
 power-off or a change in the menu; it is not saved on the card.
 
+**Chip RAM speed (v1.53):** like a real A4000, Pi4000 lets the CPU reach Chip
+RAM only at 7 MHz (**F11 → System → Chip RAM speed: Real**). Programs that
+work a lot in Chip RAM are slow then, as on the real machine. **Fast** lifts
+that, like Amiberry and WinUAE do – handy for Workbench programs, but games
+and demos that count on the real timing may run differently. Save keeps it.
+
 ## 6. Picture, sound, controllers, network
 
 Everything is in F11; the [README](../README.md#settings-f11) lists every item.
@@ -195,7 +201,7 @@ The ones most people need:
   USB sound card (Pi 4 and 400).
 - **Controllers:** F11 → Bluetooth → Search controllers. USB controllers work on
   the Pi 3. Without one: F11 → Controller → Keyboard joystick.
-- **WLAN** (on the Pi 500 a [beta](../README.md#raspberry-pi-500)): F11 → WLAN:
+- **WLAN:** F11 → WLAN:
   switch it on, choose the network, enter the password (WPA2). Afterwards you can copy ROMs, floppies and disks from the PC:
   - in the browser at `http://pi4000.local`
   - in Windows Explorer at `\\PI4000\amiga`, any user name, password `amiga`

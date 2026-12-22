@@ -282,12 +282,25 @@ volatile int bm_cd_auto;                 /* v1.47: bm-amiga.ini cd0auto=on (bm_c
 uint32_t bm_hd_map(uint32_t map_base, uint32_t off)
 {
     uint32_t size = (sizeof(struct bmhd_shared) + 4095u) & ~4095u;
-    void *mem = tlsf_malloc_aligned(tlsf, size, 4096);
+    /* Pi4000: at every Amiga reset. Two pages in turn, not a new one each time
+       (that memory never came back) and not the same one: core 2 may still be
+       working on a request from before the reset, and its answer must not
+       land in the new page. One it is still busy with after a whole further
+       start (a card that hangs) is given up. */
+    static void *mine[2];
+    static int turn;
+    turn ^= 1;
+    if (mine[turn] && ((volatile struct bmhd_shared *)mine[turn])->state == BMHD_BUSY) mine[turn] = NULL;
+    int fresh = !mine[turn];
+    void *mem = fresh ? tlsf_malloc_aligned(tlsf, size, 4096) : mine[turn];
     if (!mem) { kprintf("[BM-HD] no memory for the page\n"); return 0; }
     uintptr_t phys = mmu_virt2phys((uintptr_t)mem);
     if (phys == (uintptr_t)-1) return 0;
-    arm_flush_cache((uintptr_t)mem, size);
-    mmu_map(phys, (uintptr_t)mem, size, MMU_ACCESS | MMU_ISHARE | MMU_ATTR_UNCACHED, 0);
+    if (fresh) {
+        arm_flush_cache((uintptr_t)mem, size);
+        mmu_map(phys, (uintptr_t)mem, size, MMU_ACCESS | MMU_ISHARE | MMU_ATTR_UNCACHED, 0);
+        mine[turn] = mem;
+    }
     mmu_map(phys, map_base + off, size, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_ATTR_UNCACHED, 0);
     __asm__ volatile("dsb ish; isb" ::: "memory");
     volatile struct bmhd_shared *s = mem;
@@ -783,11 +796,39 @@ static void cpu_service(volatile struct bmhd_shared *s)
     if (r) { __asm__ volatile("dmb ish" ::: "memory"); s->cpu_req = 0; }
 }
 
+/* v1.54: C:WaitNet asks whether the Pi's WLAN is up - the Amiga starts in a
+   few seconds, the WLAN takes 5 to 15, and an SMB drive mounted in
+   User-Startup failed on the first start (issue #21). */
+static void net_service(volatile struct bmhd_shared *s)
+{
+    extern int bm_wlan_state(void), bm_net_ip(char *out16);
+    if (!s->net_req) return;
+    __asm__ volatile("dmb ish" ::: "memory");
+    int w = bm_wlan_state();
+    char ip[16];
+    uint32_t a = 0, st = BMHD_NET_WAIT;
+    if (w == 0) st = BMHD_NET_OFF;                       /* BM_WLAN_OFF */
+    else if (w == 4 && bm_net_ip(ip)) {                  /* BM_WLAN_CONNECTED, with an address */
+        st = BMHD_NET_READY;
+        uint32_t part = 0; int dots = 0;
+        for (const char *p = ip; ; p++) {
+            if (*p >= '0' && *p <= '9') part = part * 10 + (uint32_t)(*p - '0');
+            else { a = a << 8 | (part & 255); part = 0; dots++; if (!*p) break; }
+        }
+        if (dots != 4) a = 0;
+    }
+    s->net_state = st;
+    s->net_ip = a;
+    __asm__ volatile("dmb ish" ::: "memory");
+    s->net_req = 0;
+}
+
 void bm_hd_service(void)
 {
     volatile struct bmhd_shared *s = __atomic_load_n(&page, __ATOMIC_ACQUIRE);
     if (!s) return;
     cpu_service(s);
+    net_service(s);
     {   uint32_t o = bm_cd_auto ? BMHD_OPT_CD0 : 0u;   /* v1.47: a menu change, for the next Amiga start */
         if (s->reserved[0] != o) s->reserved[0] = o; }
     if (s->state != BMHD_REQ) { bm_cd_poll(); return; }   /* v1.42: a disc change, between requests */
