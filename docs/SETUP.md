@@ -170,6 +170,19 @@ Games on floppy start from the drive. Many expect a slower Amiga: set
 switch **Floppy turbo** off if one does not load. Games installed on the hard
 disk with WHDLoad cause the least trouble.
 
+**CPU speed per game (v1.52):** the Shell command `CPUSpeed` sets the same
+speeds as the menu. Copy it once from `amiga/hdd/tools/cpuspeed` to `C:`
+(make the folder `tools` a drive first: F11 → Drives → a free DH → `[tools]`).
+For a WHDLoad game that needs a slower CPU, put into its tooltypes:
+
+    ExecuteStartup=CPUSpeed A1200
+    ExecuteCleanup=CPUSpeed RESTORE
+
+The game then runs like on an A1200 and Workbench goes back to full speed
+afterwards. `CPUSpeed LIST` shows all speeds (`FULL`, `A4000`, `A3000`,
+`A1200`, `A500` …), `CPUSpeed` alone the one in use. The speed holds until
+power-off or a change in the menu; it is not saved on the card.
+
 ## 6. Picture, sound, controllers, network
 
 Everything is in F11; the [README](../README.md#settings-f11) lists every item.

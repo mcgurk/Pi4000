@@ -27,6 +27,7 @@ struct BMHDDev {
     struct SignalSemaphore sem;
     ULONG seq;
     struct BMUnit unit[BMHD_UNITS + 1];   /* + the CD drive (BMHD_CD_UNIT) */
+    struct BMUnit ctl;               /* v1.52: BMHD_CTL_UNIT, for C:CPUSpeed */
     char used[16][32];               /* DOS names mounted so far */
     int nused;
     ULONG mounted;
@@ -1023,6 +1024,7 @@ struct BMHDDev *dev_init(struct BMHDDev *d, BPTR seg)
     d->lib.lib_IdString = IDSTR;
     InitSemaphore(&d->sem);
     for (int i = 0; i <= (int)BMHD_UNITS; i++) { d->unit[i].dev = d; d->unit[i].num = (ULONG)i; }
+    d->ctl.dev = d; d->ctl.num = BMHD_CTL_UNIT;
     d->cd_ints.lh_Head = (struct Node *)&d->cd_ints.lh_Tail;
     d->cd_ints.lh_Tail = 0;
     d->cd_ints.lh_TailPred = (struct Node *)&d->cd_ints.lh_Head;
@@ -1070,6 +1072,13 @@ LONG dev_open(struct BMHDDev *d, struct IOStdReq *io, ULONG unit, ULONG flags)
        asks TD_CHANGESTATE before it boots from it - a failed open meant
        "no disk" and AROS never started from a folder drive. Block commands
        on a folder unit are refused in dev_beginio. */
+    if (d->mb && unit == BMHD_CTL_UNIT) {  /* v1.52: no drive - Pi4000's settings (C:CPUSpeed) */
+        io->io_Unit = &d->ctl;
+        io->io_Error = 0;
+        d->lib.lib_OpenCnt++;
+        d->lib.lib_Flags &= ~LIBF_DELEXP;
+        return 0;
+    }
     if (d->mb && unit == BMHD_CD_UNIT) {   /* v1.42: the CD drive is always there, a disc or not */
         dbg("[BMHD] CD0: OpenDevice unit 4\n");
         io->io_Unit = &d->unit[unit];
@@ -1609,6 +1618,31 @@ static LONG hd_scsi(struct BMHDDev *d, struct IOStdReq *io, ULONG u, volatile st
     return HFERR_BadStatus;
 }
 
+/* ---- v1.52: the control unit - C:CPUSpeed -------------------------------
+   io_Length: 0 asks, n sets speed n-1 (F11 System -> CPU speed, same order),
+   BMHD_CPU_RESTORE goes back. The kernel (core 2) takes it from the page and
+   says it is done by clearing cpu_req; io_Actual is then cpu_cur. */
+static void ctl_beginio(struct BMHDDev *d, struct IOStdReq *io)
+{
+    volatile struct bmhd_shared *m = d->mb;
+    LONG err = 0;
+    io->io_Error = 0;
+    io->io_Actual = 0;
+    if (io->io_Command != BMHD_CMD_CPUSPEED) err = IOERR_NOCMD;
+    else {
+        ULONG r = io->io_Length;
+        if (r) {
+            m->cpu_req = r;
+            ULONG k = 0;
+            while (m->cpu_req && ++k < 4000000u) ;      /* the kernel answers within a millisecond */
+            if (m->cpu_req) { m->cpu_req = 0; err = TDERR_NotSpecified; }
+        }
+        io->io_Actual = m->cpu_cur;
+    }
+    io->io_Error = (BYTE)err;
+    if (!(io->io_Flags & IOF_QUICK)) ReplyMsg(io);
+}
+
 static const UWORD cmds[] = {
     CMD_READ, CMD_WRITE, CMD_UPDATE, CMD_CLEAR, TD_MOTOR, TD_SEEK, TD_FORMAT, TD_REMOVE,
     TD_CHANGENUM, TD_CHANGESTATE, TD_PROTSTATUS, TD_GETDRIVETYPE, TD_ADDCHANGEINT, TD_REMCHANGEINT,
@@ -1620,6 +1654,7 @@ void dev_beginio(struct BMHDDev *d, struct IOStdReq *io)
 {
     struct BMUnit *un = io->io_Unit;
     ULONG u = un->num;
+    if (u == BMHD_CTL_UNIT) { ctl_beginio(d, io); return; }
     if (u == BMHD_CD_UNIT) { cd_beginio(d, io); return; }
     volatile struct bmhd_unit *ui = &d->mb->unit_info[u];
     LONG err = 0;

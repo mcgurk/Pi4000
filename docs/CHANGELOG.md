@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.52
+
+- **CPU speed from the Shell: `CPUSpeed`** (issue #26): a new command in `amiga/hdd/tools/cpuspeed` sets the same speeds as F11 → System → CPU speed - `CPUSpeed A1200`, `CPUSpeed A500`, `CPUSpeed FULL`, `CPUSpeed LIST`, and `CPUSpeed RESTORE` goes back to the speed before the first change. Made for WHDLoad: `ExecuteStartup=CPUSpeed A1200` and `ExecuteCleanup=CPUSpeed RESTORE` in a game's tooltypes run that game like on an A1200 while Workbench stays at full speed. The speed holds until power-off or a change in the menu (the menu wins; then RESTORE has nothing to go back to) and is not saved on the card. It talks to Pi4000 through a new control unit of `bmhd.device` (unit 256); on another Amiga it says so and returns 20. Tested on the PC: the command as it ships on Musashi (`tools/tests/cpuspeed/run.sh`, 11 checks), the driver's control unit (`tools/tests/hd/run.sh`, now 36) and the kernel side (`hd_test cpu`, 9); not yet on a Pi with WHDLoad.
+
 ## v1.51
 
 - **Hard disks answer SCSI commands** (issue #23): PFS3 partitions of the type `PDS\3` - AmigaVision's, for example - can read through SCSI commands (`HD_SCSICMD`, "direct SCSI"). `bmhd.device` only answered them for the CD drive; a partition set to use nothing else stayed at "No disk present in device DH0". Now the hard disks answer them as a real A4000 with a SCSI controller does (and WinUAE): TEST UNIT READY, INQUIRY, READ CAPACITY (10/16), MODE SENSE (geometry pages), READ and WRITE (6/10/16), REQUEST SENSE. Write protection is kept. Tested with the real 68k driver on the PC (new bench `tools/tests/hd/run.sh`, 30 checks); not yet with AmigaVision itself.

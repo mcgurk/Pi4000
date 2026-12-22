@@ -30,6 +30,7 @@ static int done;
 
 static uint32_t rd(uint32_t a, int n) { uint32_t v = 0; for (int i = 0; i < n; i++) v = v << 8 | (a + i < MEMSZ ? mem[a + i] : 0); return v; }
 static void service(void);
+static void cpu_kernel(uint32_t r);
 static void wr(uint32_t a, uint32_t v, int n)
 {
     if (a == 0xdeadbeef && n == 1) { putchar((int)v); if (nlog < sizeof logbuf - 1) logbuf[nlog++] = (char)v; return; }
@@ -37,6 +38,7 @@ static void wr(uint32_t a, uint32_t v, int n)
     for (int i = n - 1; i >= 0; i--, v >>= 8) if (a + i < MEMSZ) mem[a + i] = (uint8_t)v;
     if (a >= MEMSZ) { printf("!! write %08x outside RAM\n", a); fails++; }
     if (a == PAGE + 0x10 && n == 4 && v0 == BMHD_REQ) service();
+    if (a == PAGE + offsetof(struct bmhd_shared, cpu_req) && n == 4 && v0) cpu_kernel(v0);
 }
 unsigned int m68k_read_memory_8(unsigned int a) { return rd(a, 1); }
 unsigned int m68k_read_memory_16(unsigned int a) { return rd(a, 2); }
@@ -67,6 +69,18 @@ static void service(void)
     wr(PAGE + 0x28, (uint32_t)res, 4);
     wr(PAGE + 0x2c, seq, 4);
     for (int i = 3; i >= 0; i--) mem[PAGE + 0x10 + (3 - i)] = (uint8_t)((res < 0 ? BMHD_ERROR : BMHD_DONE) >> (i * 8));
+}
+/* v1.52: what bm_hd.c does with C:CPUSpeed's wish (tested there itself: hd_test cpu) */
+static int k_speed, k_saved = -1, k_ncpu;
+static void cpu_kernel(uint32_t r)
+{
+    k_ncpu++;
+    if (r == BMHD_CPU_RESTORE) { if (k_saved >= 0) k_speed = k_saved; k_saved = -1; }
+    else if (r - 1 < 10) { if (k_saved < 0) k_saved = k_speed; k_speed = (int)r - 1; }
+    uint32_t o = PAGE + offsetof(struct bmhd_shared, cpu_cur), c = (uint32_t)k_speed | (k_saved >= 0 ? BMHD_CPU_SAVED : 0);
+    for (int i = 0; i < 4; i++) mem[o + i] = (uint8_t)(c >> (24 - 8 * i));
+    o = PAGE + offsetof(struct bmhd_shared, cpu_req);
+    for (int i = 0; i < 4; i++) mem[o + i] = 0;
 }
 static void put32be(uint8_t *p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
 static uint32_t sum_fix(uint8_t *blk, uint32_t longs)    /* RDB checksum in long 2 */
@@ -351,6 +365,22 @@ int main(int argc, char **argv)
     /* still the trackdisk way, unchanged */
     { int e = beginio(IO, 2, DATA, 2048, 100 * 512, 0);
       check(!e && rd(IO + 32, 4) == 2048 && !memcmp(mem + DATA, disk + 100 * 512, 2048), "CMD_READ wie bisher"); }
+    /* v1.52: the control unit for C:CPUSpeed */
+    {
+        uint32_t io = alloc(64), r[16]; memcpy(r, R0, sizeof r);
+        size_t before = nlog;
+        r[9] = io; r[0] = BMHD_CTL_UNIT; r[1] = 0; r[14] = D;
+        check(call("Open", s_open, r, 0, NULL) == 0 && rd(io + 31, 1) == 0 && nlog == before, "OpenDevice Steuer-Einheit, ohne Log-Zeile");
+        int e = beginio(io, BMHD_CMD_CPUSPEED, 0, 0, 0, 0);
+        check(!e && rd(io + 32, 4) == 0 && k_ncpu == 0, "CPUSpeed fragen: voll, nichts an den Kernel");
+        e = beginio(io, BMHD_CMD_CPUSPEED, 0, 8, 0, 0);
+        check(!e && rd(io + 32, 4) == (7 | BMHD_CPU_SAVED) && k_speed == 7, "CPUSpeed A1200: gesetzt, Antwort mit dem Merker");
+        e = beginio(io, BMHD_CMD_CPUSPEED, 0, BMHD_CPU_RESTORE, 0, 0);
+        check(!e && rd(io + 32, 4) == 0 && k_speed == 0, "CPUSpeed RESTORE: wieder voll");
+        e = beginio(io, 2, DATA, 512, 0, 0);
+        check(e == -3, "Steuer-Einheit: Lesen geht nicht (IOERR_NOCMD)");
+        check(rd(PAGE + offsetof(struct bmhd_shared, cpu_req), 4) == 0, "cpu_req danach leer");
+    }
     printf("\n%s: %u ok, %u Fehler\n", fails ? "FAILED" : "PASS", oks, fails);
     return fails ? 1 : 0;
 }
