@@ -6,7 +6,9 @@ cd "$(dirname "$0")"
 T=${HDT:-$(mktemp -d)}
 sed 's/__asm__ volatile(/ASMSTUB(/' ../../machine/arm/bm_hd.c > "$T/bm_hd_host.c"
 sed 's/__asm__ volatile(/ASMSTUB(/' ../../machine/arm/bm_cd.c > "$T/bm_cd_host.c"
-gcc -O1 -g -w -DBM_FAT_HOST_TEST -DASMSTUB\(...\)='((void)0)' -Istub -I../../machine/arm -o "$T/t" \
+# Link the real menu and CPUSpeed profile functions, discarding unrelated board code.
+sed 's/__asm__ volatile(/ASMSTUB(/g' ../../machine/arm/bm_cfg.c > "$T/bm_cfg_host.c"
+gcc -DBM_CFG_HOST_TEST -ffunction-sections -fdata-sections -Wl,--gc-sections "$T/bm_cfg_host.c" -O1 -g -w -DBM_FAT_HOST_TEST -DASMSTUB\(...\)='((void)0)' -Istub -I../../machine/arm -o "$T/t" \
     hd_test.c sd_file.c ../../machine/arm/bm_fat.c "$T/bm_hd_host.c" "$T/bm_cd_host.c"
 IMG="$T/sd.img"
 truncate -s 300M "$IMG"
