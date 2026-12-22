@@ -12,6 +12,7 @@ Test two passive single-fire Atari joysticks simultaneously on Pi 400, with acti
 
 - [x] Branch from tested gpio03, merge exactly upstream v1.52 and verify gpio03 input sources and tests are unchanged.
 - [x] Check a clean Pi 4 build, confirm the local Capstone workaround is still needed on this host and run the host, SCSI and CPU speed tests.
+- [x] User confirmed gpio04 worked on Pi 400. Detailed checks below remain individually unconfirmed. See [release notes](docs/RELEASE-gpio04.md).
 - [ ] On Pi 400 verify the F11 version, keyboard, mouse at startup, both sticks in a two-player game, and automatic return to Workbench mouse control without a port setting change. Repeat with disk activity and check audio/video.
 - [ ] For optional CPUSpeed testing copy image/hdd/tools/cpuspeed and cpuspeed.info to amiga/hdd/tools on the data volume. Test LIST, A1200 and RESTORE. Replacing the kernel alone does not install this Amiga-side command.
 
