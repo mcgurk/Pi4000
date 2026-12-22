@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.56
+
+- **NTSC screens on a PAL machine: clean sound and full speed again (Pi 4, 400 and 500)** (issue #27): a PAL Amiga switched to an NTSC screen mode (AmigaVision via Prefs → Screen Mode, or any NTSC game) makes 59.3 pictures a second, the HDMI screen stays at 50. Since v1.26 Pi4000 waited after each picture until the screen had taken the one before - so the emulated Amiga could never make more than 50 pictures a second and ran at only 84 % of its speed. The HDMI sound, made from the Amiga's own time, then ran dry 3-4 times a second: music crackled and broke up. The log showed exactly that (50 pictures, 3-4 HDMI sound dropouts a second, only while NTSC was on). Now a picture the screen cannot take yet is left out and the next one is drawn into the same page, so the Amiga keeps its full speed; it is never drawn into the page on screen, which is what the wait was there for. PAL screens are not affected (49.92 pictures on 50 Hz). Tested on the PC (`tools/tests/keeppage/run.sh`, 10 checks, and a timing model of the loop that reproduces the log); not yet on a Pi.
+
 ## v1.55
 
 - **WLAN, all models: copies to the network share are about four times as fast** (Pi 500: 2.6 instead of 0.65 MB/s). The WLAN chip sometimes kept the last packet until something else happened, and the PC waited for it. Downloads from the file page are about three times as fast and no longer get slower towards the end of the file, and other devices still get answers meanwhile. Changing from one network to another works without switching WLAN off and on, and a first try that fails right after the start is repeated instead of saying "Wrong password?". Tried on a Pi 500, not on a Pi 3 or 4 yet. Details in [docs/PI500.md](PI500.md#development-log).
