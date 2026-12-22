@@ -757,10 +757,37 @@ static int32_t fs_rename(int un, uint32_t k1, const char *n1, uint32_t k2, const
 }
 
 volatile uint64_t bm_hd_last_req;     /* when the Amiga last used a drive (switching off) */
+/* v1.52: C:CPUSpeed. A speed set from the Amiga remembers the one before
+   (once), RESTORE goes back to it. Changed in the menu in between: the menu
+   wins, there is nothing to go back to. */
+static int cpu_saved = -1, cpu_set = -1;
+static void cpu_service(volatile struct bmhd_shared *s)
+{
+    extern int bm_cpu_speed_get(void), bm_cpu_speed_set(int i);
+    int cur = bm_cpu_speed_get();
+    if (cpu_saved >= 0 && cur != cpu_set) cpu_saved = -1;          /* the menu changed it */
+    uint32_t r = s->cpu_req;
+    if (r) {
+        __asm__ volatile("dmb ish" ::: "memory");
+        if (r == BMHD_CPU_RESTORE) {
+            if (cpu_saved >= 0) bm_cpu_speed_set(cpu_saved);
+            cpu_saved = -1;
+        } else if (bm_cpu_speed_set((int)r - 1) == 0) {
+            if (cpu_saved < 0) cpu_saved = cur;
+            cpu_set = (int)r - 1;
+        }
+        cur = bm_cpu_speed_get();
+    }
+    uint32_t c = (uint32_t)cur | (cpu_saved >= 0 ? BMHD_CPU_SAVED : 0u);
+    if (s->cpu_cur != c) s->cpu_cur = c;
+    if (r) { __asm__ volatile("dmb ish" ::: "memory"); s->cpu_req = 0; }
+}
+
 void bm_hd_service(void)
 {
     volatile struct bmhd_shared *s = __atomic_load_n(&page, __ATOMIC_ACQUIRE);
     if (!s) return;
+    cpu_service(s);
     {   uint32_t o = bm_cd_auto ? BMHD_OPT_CD0 : 0u;   /* v1.47: a menu change, for the next Amiga start */
         if (s->reserved[0] != o) s->reserved[0] = o; }
     if (s->state != BMHD_REQ) { bm_cd_poll(); return; }   /* v1.42: a disc change, between requests */

@@ -1904,6 +1904,19 @@ void bm_osd_cpuspeed_step(int dir)
     cpu_speed_apply();
     kprintf("[BM-CFG] CPU speed: %s\n", bm_osd_cpuspeed_name(1));
 }
+/* v1.52: C:CPUSpeed on the Amiga (bm_hd.c). Index as in cpu_speeds[];
+   only until power-off - like the menu, it is saved only with "Save". */
+int bm_cpu_speed_get(void) { return cpu_speed_i; }
+int bm_cpu_speed_set(int i)
+{
+    if (i < 0 || i >= NCPUSPEED) return -1;
+    if (i != cpu_speed_i) {
+        cpu_speed_i = i;
+        cpu_speed_apply();
+        kprintf("[BM-CFG] CPU speed from the Amiga (CPUSpeed): %s\n", bm_osd_cpuspeed_name(1));
+    }
+    return 0;
+}
 void bm_osd_mouse_step(int dir)
 {
     static const int st[7] = { 50, 75, 100, 125, 150, 200, 250 };

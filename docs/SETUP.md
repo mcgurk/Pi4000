@@ -16,8 +16,8 @@ project's releases page, or your own build ([BUILDING.md](BUILDING.md)).
 
 ## What you need
 
-- **A Raspberry Pi 3A+, 3B, 3B+, Zero 2 W, 4, 400 or 500.** The Pi 500 is new
-  (since v1.44, experimental): [what works](../README.md#raspberry-pi-500).
+- **A Raspberry Pi 3A+, 3B, 3B+, Zero 2 W, 4, 400 or 500.** The Pi 500 is
+  supported since v1.44: [what works](../README.md#raspberry-pi-500).
 - A microSD card. Everything on it will be erased. 8 GB or more is sensible.
 - An HDMI monitor or TV, a USB keyboard, a USB mouse.
 - For most Amiga software, **your own Kickstart ROM** and Workbench disks.
@@ -170,6 +170,19 @@ Games on floppy start from the drive. Many expect a slower Amiga: set
 switch **Floppy turbo** off if one does not load. Games installed on the hard
 disk with WHDLoad cause the least trouble.
 
+**CPU speed per game (v1.52):** the Shell command `CPUSpeed` sets the same
+speeds as the menu. Copy it once from `amiga/hdd/tools/cpuspeed` to `C:`
+(make the folder `tools` a drive first: F11 → Drives → a free DH → `[tools]`).
+For a WHDLoad game that needs a slower CPU, put into its tooltypes:
+
+    ExecuteStartup=CPUSpeed A1200
+    ExecuteCleanup=CPUSpeed RESTORE
+
+The game then runs like on an A1200 and Workbench goes back to full speed
+afterwards. `CPUSpeed LIST` shows all speeds (`FULL`, `A4000`, `A3000`,
+`A1200`, `A500` …), `CPUSpeed` alone the one in use. The speed holds until
+power-off or a change in the menu; it is not saved on the card.
+
 ## 6. Picture, sound, controllers, network
 
 Everything is in F11; the [README](../README.md#settings-f11) lists every item.
@@ -182,8 +195,8 @@ The ones most people need:
   USB sound card (Pi 4 and 400).
 - **Controllers:** F11 → Bluetooth → Search controllers. USB controllers work on
   the Pi 3. Without one: F11 → Controller → Keyboard joystick.
-- **WLAN:** F11 → WLAN: switch it on, choose the network, enter the password
-  (WPA2). Afterwards you can copy ROMs, floppies and disks from the PC:
+- **WLAN** (on the Pi 500 a [beta](../README.md#raspberry-pi-500)): F11 → WLAN:
+  switch it on, choose the network, enter the password (WPA2). Afterwards you can copy ROMs, floppies and disks from the PC:
   - in the browser at `http://pi4000.local`
   - in Windows Explorer at `\\PI4000\amiga`, any user name, password `amiga`
 - **Graphics card (RTG):** install Picasso96, choose the card **uaegfx**, then
