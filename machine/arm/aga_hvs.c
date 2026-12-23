@@ -1721,6 +1721,7 @@ static volatile int ovl_on;              /* defined with the overlay, below */
 static void osd_render(uint32_t *dst, int woven);
 static void osd_plane_update(void);
 static int osd_enabled(void);
+static int menu_on_screen(void);   /* v1.58: the menu or a message (not the Monitor digits) */
 static void hud_compose(uintptr_t frame_phys)
 {
     if (frame_phys < fb_phys || frame_phys >= fb_phys + 3u * FB_BYTES) return;
@@ -1811,7 +1812,18 @@ static void show_frame_nl(uintptr_t frame_phys, int compose_hud)
            the same page again (aga_keep_render_page): never into the page
            being scanned, which is what the wait was for. A woven frame (two
            pages as one) cannot be kept that way and still waits. */
-        if (active == block && hvs_gen != 4 && frame_woven && wait_latched(cur_list, 25000)) active = reg_rd(REG_DISPLACT1);
+        /* v1.58: a woven frame no longer waits either, unless the menu is
+           open. Woven is one page only (page 0, both fields) - the chipset
+           draws into the page that is shown anyway, so leaving a frame out
+           cannot hand it a wrong page. The wait held an NTSC interlace
+           screen on a 50 Hz HDMI output to 50 frames: the Amiga at 84 %
+           and the HDMI sound running dry 3-4 times a second (issue #27:
+           AmigaVision's NTSC menu, log: 50 frames, none left out, gap
+           30 ms, 3-4 dropouts a second - its Workbench, not interlaced,
+           59-60 frames and clean). With the menu or a message on screen it
+           still waits: they are composed into the shown page here (v1.26).
+           The Monitor digits are not drawn on a woven picture. */
+        if (active == block && hvs_gen != 4 && frame_woven && menu_on_screen() && wait_latched(cur_list, 25000)) active = reg_rd(REG_DISPLACT1);
         if (active == block && (hvs_gen == 4 || drop_run < 2)) { drop_run++; flip_drops++; show_dropped = 1; return; }
         drop_run = 0;
 
@@ -4657,6 +4669,10 @@ static void osd_draw(const struct osd_fb *f)
     osd_text(f, x + cw, y_bot + ch / 2, hl, dim);
 }
 
+static int menu_on_screen(void)
+{
+    return __atomic_load_n(&osd_open,__ATOMIC_ACQUIRE) || toast_on();
+}
 /* Allow overlay composition even without debug HUD enabled. */
 static int osd_enabled(void)
 {
