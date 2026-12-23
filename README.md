@@ -302,7 +302,10 @@ default applies.
   ([notes](docs/ZERO2W-COMPOSITE-USB-AUDIO.md))
 - **Raspberry Pi 4 / 400** – their own kernel (chosen automatically): SD card,
   USB keyboard and mouse, Bluetooth controllers, WLAN, HDMI sound, USB sound
-  cards and USB sticks (read-only); USB gamepads are not tested there yet
+  cards and USB sticks (read-only). The Microsoft Xbox 360 Wireless Gaming
+  Receiver (`045e:0719`) supports one paired controller on its first channel.
+  The D-pad and left stick control direction. A and B default to Fire and
+  Fire 2. Use **Controller** to change button assignments or the Amiga port.
 - **Raspberry Pi 500** – supported since v1.44, with a kernel of its own
   (chosen automatically), with WLAN; Bluetooth is still missing; see below
 

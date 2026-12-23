@@ -1,11 +1,11 @@
-/* bm_xhci.c - Pi4000: USB keyboard and mouse on the Raspberry Pi 4 / Pi 400.
+/* bm_xhci.c - Pi4000: USB input on the Raspberry Pi 4 / Pi 400.
  *
  * The Pi 4's USB sockets (and the Pi 400's own keyboard) hang off a VIA
  * VL805 USB 3 controller behind the BCM2711's PCIe root complex. This file
  * brings the PCIe link up, wakes the VL805 (the firmware loads its code on
  * request), and drives it as a plain xHCI host: devices straight on a root
- * port, HID boot keyboards and mice. Reports go the same way the Pi 3's USB
- * stack sends them (frf_native_keyboard.c, aga_virtual_mouse_update).
+ * port or a hub. Boot keyboards, mice and Xbox 360 receivers feed the
+ * existing keyboard, mouse and virtual joystick paths.
  *
  * Runs on core 1 (the Pi 3 kernel has its own USB there). Everything the
  * controller reads or writes by DMA lives in a 2 MB uncached, identity-mapped
@@ -13,7 +13,6 @@
  * BCM2711's PCIe can only reach the low 3 GB.
  *
  * Written from the xHCI 1.2 specification and the BCM2711 register layout.
- * Hubs, USB 3 devices behind hubs, and hot-plug after start are not here yet.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -320,8 +319,22 @@ static void evt_done(void)
 }
 
 /* one endpoint we listen to */
+#ifdef BM_XBOX360
+#include "bm_xbox360.h"
+/* DMA is a bump allocator. Reuse a pad's buffers after Disable Slot. */
+static struct {
+    uint8_t *buf, *query;
+    volatile struct trb *ring, *out_ring;
+} pad_dma[2];
+#endif
 struct hidep {
-    int slot, dci, kind;                                             /* kind 1 keyboard, 2 mouse */
+#ifdef BM_XBOX360
+    struct usb_pad *pad;
+    int out_dci;
+    enum receiver_command out_busy;
+    struct ring out;
+#endif
+    int slot, dci, kind;                                             /* kind 1 keyboard, 2 mouse, 3 Xbox 360 receiver */
     struct ring r;
     uint8_t *buf; uint32_t mps;
     uint8_t last[8];
@@ -341,6 +354,20 @@ static void hid_queue(struct hidep *e)
     ring_db((uint32_t)e->slot, (uint32_t)e->dci);
 }
 
+#ifdef BM_XBOX360
+static void receiver_send(struct hidep *e, int query)
+{
+    uint8_t *buf = pad_dma[e->pad - pads].query;
+    enum receiver_command cmd = receiver_next(e->pad, e->out_busy, query, buf);
+    if (cmd == RX_IDLE) return;
+    e->out_busy = cmd;
+    uint64_t addr = dma_addr(buf);
+    ring_put(&e->out, (uint32_t)addr, (uint32_t)(addr >> 32),
+             12, (TRB_NORMAL << 10) | (1u << 5));
+    ring_db(e->slot, e->out_dci);
+}
+#endif
+
 static void ua_event(uint32_t slot, uint32_t dci, uint32_t code, uint64_t trb);
 
 /* events that come while we wait for one thing: reports go on */
@@ -350,12 +377,33 @@ static void evt_other(volatile uint32_t *e)
     if (type == TRB_EV_TRANSFER) {
         uint32_t slot = get(&e[3]) >> 24, dci = (get(&e[3]) >> 16) & 0x1f;
         uint32_t code = get(&e[2]) >> 24, left = get(&e[2]) & 0xffffff;
+#ifdef BM_XBOX360
+        if (!(dci & 1u))
+            for (int i = 0; i < neps; i++)
+                if (eps[i].slot == (int)slot && eps[i].out_dci && eps[i].out_dci == (int)dci) {
+                    LOG("[PAD] receiver slot %u %s completion %u\n", slot,
+                        eps[i].out_busy == RX_LED1 ? "LED1" : "presence query", code);
+                    eps[i].out_busy = RX_IDLE;
+                    if (code == 1) receiver_send(&eps[i], 0);
+                    return;
+                }
+#endif
         ua_event(slot, dci, code, get(&e[0]) | ((uint64_t)get(&e[1]) << 32));
         for (int i = 0; i < neps; i++)
             if (eps[i].slot == (int)slot && eps[i].dci == (int)dci) {
                 if (code == 1 || code == 13) hid_report(&eps[i], eps[i].buf, eps[i].mps - (left < eps[i].mps ? left : eps[i].mps));
-                else LOG("[XHCI] slot %u ep %u: completion %u\n", slot, dci, code);
+                else {
+                    LOG("[XHCI] slot %u ep %u: completion %u\n", slot, dci, code);
+#ifdef BM_XBOX360
+                    /* Release held inputs, but keep the original transfer
+                       queue and let the hub report connection changes. */
+                    if (eps[i].pad && code == 36) pad_release(eps[i].pad);
+#endif
+                }
                 hid_queue(&eps[i]);
+#ifdef BM_XBOX360
+                if (eps[i].out_dci && eps[i].pad->led_pending) receiver_send(&eps[i], 0);
+#endif
             }
     } else if (type == TRB_EV_PORT) {
         LOG("[XHCI] port %u changed\n", get(&e[0]) >> 24);
@@ -854,11 +902,21 @@ static void dev_remove(int slot)
         if (eps[i].slot == slot) {
             if (eps[i].kind == 1 && bm_xhci_keyboards) bm_xhci_keyboards--;
             if (eps[i].kind == 2 && bm_xhci_mice) bm_xhci_mice--;
+#ifdef BM_XBOX360
+            if (eps[i].pad) pad_remove(eps[i].pad);
+#endif
             eps[i] = eps[--neps];
         } else i++;
     }
     for (int i = 0; i < MAXHUB; i++) if (hubs[i].used && hubs[i].d.slot == slot) hubs[i].used = 0;
     int c = command(0, 0, 0, (TRB_DISABLE_SLOT << 10) | ((uint32_t)slot << 24), 0);
+#ifdef BM_XBOX360
+    /* Do not recycle buffers still potentially owned by the controller. */
+    if (c != 1) {
+        for (int i = 0; i < 2; i++)
+            if (!pads[i].slot) memset(&pad_dma[i], 0, sizeof(pad_dma[i]));
+    }
+#endif
     dcbaa[slot] = 0;
     LOG("[XHCI] slot %d let go (%d)\n", slot, c);
 }
@@ -983,14 +1041,20 @@ static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int 
         put(&ep0[4], 8);
         command((uint32_t)ia, (uint32_t)(ia >> 32), 0, (13u << 10) | ((uint32_t)d.slot << 24), 0);   /* Evaluate Context */
     }
+    memset(scratch, 0, 18);
     c = control(&d, 0x80, 6, 0x0100, 0, 18, scratch);
+    if ((c != 1 && c != 13) || scratch[0] != 18 || scratch[1] != 1) return;
     uint16_t vid = (uint16_t)(scratch[8] | scratch[9] << 8), pid = (uint16_t)(scratch[10] | scratch[11] << 8);
     uint8_t dclass = scratch[4];
     LOG("[XHCI] port %d route %x: slot %d, speed %d, device %04x:%04x, class %02x\n", rport, route, d.slot, d.speed, vid, pid, dclass);
     /* the configuration */
+    memset(scratch, 0, 9);
     c = control(&d, 0x80, 6, 0x0200, 0, 9, scratch);
+    if ((c != 1 && c != 13) || scratch[1] != 2) return;
     uint32_t total = (uint32_t)(scratch[2] | scratch[3] << 8);
+    if (total < 9) return;
     if (total > 500) total = 500;
+    memset(scratch, 0, total);
     c = control(&d, 0x80, 6, 0x0200, 0, (uint16_t)total, scratch);
     if (c != 1 && c != 13) { LOG("[XHCI] port %d: configuration unreadable (%d)\n", rport, c); return; }
     uint8_t cfgval = scratch[5];
@@ -1003,32 +1067,90 @@ static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int 
     }
     if (ua_probe(&d, scratch, total, cfgval, route, tt_slot)) return;   /* v1.22: a USB sound device */
     if (msc_probe(&d, scratch, total, cfgval, route, tt_slot)) return;  /* v1.57: a USB stick */
-    /* HID boot interfaces and their interrupt IN endpoints */
-    struct { int itf, kind, ep, mps, ival, rlen; } want[4];
+    /* Boot keyboard/mouse and Xbox 360 wireless receiver endpoints. */
+    struct { int itf, kind, ep, mps, ival, rlen; } want[MAXEP];
+#ifdef BM_XBOX360
+    int receiver_itf = 0, out_ep = 0, out_mps = 0, out_interval = 0;
+#endif
     int nw = 0, itf = -1, kind = 0, rlen = 0;
-    for (uint32_t o = 0; o + 2 <= total && scratch[o] >= 2; o += scratch[o]) {
+    for (uint32_t o = 0; o + 2 <= total && scratch[o] >= 2 && o + scratch[o] <= total; o += scratch[o]) {
         uint8_t *x = scratch + o;
-        if (x[1] == 4 && x[0] >= 9) { itf = x[2]; kind = (x[5] == 3 && x[6] == 1) ? x[7] : 0; rlen = 0; }
-        else if (x[1] == 0x21 && x[0] >= 9 && x[6] == 0x22) rlen = x[7] | x[8] << 8;   /* HID: its report descriptor */
-        else if (x[1] == 5 && x[0] >= 7 && kind && (x[2] & 0x80) && (x[3] & 3) == 3 && nw < 4) {
+        if (x[1] == 4 && x[0] >= 9) {
+            itf = x[2]; rlen = 0;
+            kind = (x[5] == 3 && x[6] == 1 && x[7] <= 2) ? x[7] : 0;
+#ifdef BM_XBOX360
+            receiver_itf = pad_receiver(vid, pid, x);
+            if (receiver_itf) kind = 3;
+#endif
+        }
+#ifdef BM_XBOX360
+        else if (receiver_itf && x[1] == 5 && x[0] >= 7 && !(x[2] & 0x80) && (x[3] & 3) == 3) {
+            out_ep = x[2] & 15;
+            out_mps = (x[4] | x[5] << 8) & 0x7ff;
+            out_interval = x[6];
+        }
+#endif
+        else if (x[1] == 0x21 && x[0] >= 9 && x[6] == 0x22) rlen = x[7] | x[8] << 8;
+        else if (x[1] == 5 && x[0] >= 7 && kind && (x[2] & 0x80) && (x[2] & 15) && (x[3] & 3) == 3 && nw < MAXEP) {
             want[nw].itf = itf; want[nw].kind = kind; want[nw].ep = x[2] & 0xf;
             want[nw].mps = (x[4] | x[5] << 8) & 0x7ff; want[nw].ival = x[6]; want[nw].rlen = rlen;
             nw++; kind = 0;
         }
     }
-    c = control(&d, 0x00, 9, cfgval, 0, 0, 0);                       /* SET_CONFIGURATION */
-    if (!nw) { LOG("[XHCI] port %d route %x: no keyboard or mouse (boot interface)\n", rport, route); return; }
+    c = control(&d, 0x00, 9, cfgval, 0, 0, 0);
+    if (!nw || c != 1) return;
     /* the endpoints into the device's contexts */
     memset((void *)d.in, 0, 33u * csz);
     uint32_t addf = 1u, maxdci = 1;
     int first = neps;
+    int mouse_itf[MAXEP], mouse_len[MAXEP];
     for (int i = 0; i < nw && neps < MAXEP; i++) {
+        if (addf & (1u << (2 * want[i].ep + 1))) continue;
         struct hidep *e = &eps[neps];
+        memset(e, 0, sizeof(*e));
+        mouse_itf[neps] = want[i].itf;
+        mouse_len[neps] = want[i].rlen;
         e->slot = d.slot; e->dci = 2 * want[i].ep + 1; e->kind = want[i].kind;
         e->mps = (uint32_t)(want[i].mps ? want[i].mps : 8);
         if (e->mps > 64) e->mps = 64;
-        e->buf = dma_alloc(64, 64);
-        ring_init(&e->r, 16, 1);
+#ifdef BM_XBOX360
+        if (e->kind == 3) {
+            e->pad = pad_x360_probe(d.slot, want[i].mps);
+            if (!e->pad) continue;
+            int index = e->pad - pads;
+            if (!pad_dma[index].buf) pad_dma[index].buf = dma_alloc(64, 64);
+            if (!pad_dma[index].ring) pad_dma[index].ring = dma_alloc(16 * 16, 64);
+            if (!pad_dma[index].buf || !pad_dma[index].ring) { e->pad->slot = 0; continue; }
+            e->buf = pad_dma[index].buf;
+            ring_init_at(&e->r, pad_dma[index].ring, 16, 1);
+            /* One asynchronous query for a pad already on when plugged in.
+               Keep IN usable even if no valid OUT endpoint is offered. */
+            if (out_ep && out_mps >= 12 && out_mps <= 64 &&
+                out_interval && (d.speed < 3 || out_interval <= 16)) {
+                if (!pad_dma[index].query) pad_dma[index].query = dma_alloc(64, 64);
+                if (!pad_dma[index].out_ring) pad_dma[index].out_ring = dma_alloc(16 * 16, 64);
+                if (pad_dma[index].query && pad_dma[index].out_ring) {
+                    e->out_dci = 2 * out_ep;
+                    ring_init_at(&e->out, pad_dma[index].out_ring, 16, 1);
+                    addf |= 1u << e->out_dci;
+                    if ((uint32_t)e->out_dci > maxdci) maxdci = e->out_dci;
+                    volatile uint32_t *oc = ctx(d.in, 1 + e->out_dci);
+                    uint64_t addr = dma_addr(e->out.t) | 1u;
+                    unsigned interval = d.speed >= 3 ? (unsigned)out_interval - 1 : 3;
+                    if (d.speed < 3)
+                        while (interval < 10 && (1u << (interval + 1)) <= 8u * out_interval) interval++;
+                    put(&oc[0], interval << 16);
+                    put(&oc[1], (3u << 1) | (3u << 3) | ((uint32_t)out_mps << 16));
+                    put(&oc[2], (uint32_t)addr); put(&oc[3], (uint32_t)(addr >> 32));
+                    put(&oc[4], 12u | ((uint32_t)out_mps << 16));
+                }
+            }
+        } else
+#endif
+        {
+            e->buf = dma_alloc(64, 64);
+            ring_init(&e->r, 16, 1);
+        }
         addf |= 1u << e->dci;
         if ((uint32_t)e->dci > maxdci) maxdci = (uint32_t)e->dci;
         /* interval: 2^n x 125 us */
@@ -1042,36 +1164,45 @@ static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int 
         put(&ec[2], (uint32_t)q); put(&ec[3], (uint32_t)(q >> 32));
         put(&ec[4], e->mps | (e->mps << 16));                        /* average TRB length, max ESIT payload */
         /* boot protocol, and a keyboard reports only on change */
-        control(&d, 0x21, 0x0B, 0, (uint16_t)want[i].itf, 0, 0);
+        if (e->kind < 3) control(&d, 0x21, 0x0B, 0, (uint16_t)want[i].itf, 0, 0);
         if (e->kind == 1) control(&d, 0x21, 0x0A, 0, (uint16_t)want[i].itf, 0, 0);
         neps++;
     }
+    if (neps == first) return;
     volatile uint32_t *icc2 = ctx(d.in, 0), *sl = ctx(d.in, 1);
     put(&icc2[1], addf);
     put(&sl[0], (maxdci << 27) | ((uint32_t)d.speed << 20) | (route & 0xfffff));
     put(&sl[1], (uint32_t)rport << 16);
     if (tt_slot > 0) put(&sl[2], (uint32_t)tt_slot | ((uint32_t)tt_port << 8));
     c = command((uint32_t)ia, (uint32_t)(ia >> 32), 0, (TRB_CONFIG_EP << 10) | ((uint32_t)d.slot << 24), 0);
-    LOG("[XHCI] port %d route %x: %d HID endpoint(s), Configure Endpoint %d\n", rport, route, nw, c);
-    if (c != 1) { neps = first; return; }
+    LOG("[XHCI] port %d route %x: %d HID endpoint(s), Configure Endpoint %d\n", rport, route, neps - first, c);
+    if (c != 1) {
+#ifdef BM_XBOX360
+        for (int i = first; i < neps; i++) if (eps[i].pad) eps[i].pad->slot = 0;
+#endif
+        neps = first; return;
+    }
     /* v1.35: a mouse with a wheel: its own report format instead of the boot
        protocol, which need not carry the wheel. Last of all and only then
        reports are asked for: if the mouse refuses (that stalls endpoint 0),
        everything above is done and it stays a boot mouse without a wheel. */
     for (int i = first; i < neps; i++) {
         struct hidep *e = &eps[i];
-        int len = want[i - first].rlen;
+        int len = mouse_len[i];
         e->m.ok = 0; e->odd = 0;
         if (e->kind != 2 || len < 12 || len > 512) continue;
-        c = control(&d, 0x81, 6, 0x2200, (uint16_t)want[i - first].itf, (uint16_t)len, scratch);
+        c = control(&d, 0x81, 6, 0x2200, (uint16_t)mouse_itf[i], (uint16_t)len, scratch);
         struct bm_mouse m;
         if ((c == 1 || c == 13) && bm_mouse_parse(&m, scratch, (uint32_t)len) && m.need <= e->mps &&
-            control(&d, 0x21, 0x0B, 1, (uint16_t)want[i - first].itf, 0, 0) == 1) e->m = m;
+            control(&d, 0x21, 0x0B, 1, (uint16_t)mouse_itf[i], 0, 0) == 1) e->m = m;
         LOG("[XHCI] mouse: descriptor %d bytes (%d), wheel %s\n", len, c, e->m.ok ? "on" : "off - boot protocol");
     }
     for (int i = first; i < neps; i++) {
-        LOG("[XHCI] %s on slot %d endpoint %d\n", eps[i].kind == 1 ? "keyboard" : "mouse", d.slot, eps[i].dci / 2);
+        LOG("[XHCI] %s on slot %d endpoint %d\n", eps[i].kind == 1 ? "keyboard" : eps[i].kind == 2 ? "mouse" : "gamepad", d.slot, eps[i].dci / 2);
         hid_queue(&eps[i]);
+#ifdef BM_XBOX360
+        if (eps[i].out_dci) receiver_send(&eps[i], 1);
+#endif
     }
 }
 
@@ -1101,6 +1232,9 @@ extern void aga_virtual_mouse_update(int dx, int dy, unsigned buttons);
 extern int frf_vcia_wheel_pair(uint8_t code);
 static void hid_report(struct hidep *e, const uint8_t *d, uint32_t n)
 {
+#ifdef BM_XBOX360
+    if (e->pad) { pad_report(e->pad, d, n); return; }
+#endif
     if (e->kind == 1 && n >= 8) {
         uint8_t r[8];
         memcpy(r, d, 8);
@@ -1273,7 +1407,7 @@ void bm_xhci_main(void)
     }
     mdelay(300);
     scan_ports();
-    for (int i = 0; i < neps; i++) { if (eps[i].kind == 1) bm_xhci_keyboards++; else bm_xhci_mice++; }
+    for (int i = 0; i < neps; i++) { if (eps[i].kind == 1) bm_xhci_keyboards++; else if (eps[i].kind == 2) bm_xhci_mice++; }
     kprintf("[XHCI] ready: %u keyboard(s), %u mouse/mice\n", bm_xhci_keyboards, bm_xhci_mice);
     extern void bm_pi_reboot(void);
     uint64_t rescan = now() + hz() * 2;
@@ -1282,6 +1416,9 @@ void bm_xhci_main(void)
         if (e) { evt_other(e); evt_done(); continue; }
         ua_service();                                                /* v1.22: the USB sound device */
         msc_service();                                               /* v1.57: the stick's sectors for core 2 */
+#ifdef BM_XBOX360
+        if (frf_tinyusb_gamepad_count()) pad_route();
+#endif
         if (bm_xhci_take_reboot()) bm_pi_reboot();
         if (now() > rescan) {                                        /* a device plugged in or out */
             rescan = now() + hz() * 2;
