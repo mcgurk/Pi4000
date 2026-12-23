@@ -116,6 +116,10 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   Workbench as its own drive `USB0:` – mounted and ejected in F11 → Drives →
   USB stick, or by itself when plugged in. Read-only for now
   ([docs/USB-STICK.md](docs/USB-STICK.md))
+- **Atari joysticks on the GPIO pins** (v1.57, Pi 4/400, contributed by
+  mcgurk): one or two Commodore/Atari joysticks through a BMC64-style adapter,
+  switched on with `gpiojoy=1` or `gpiojoy=2` in `bm-amiga.ini`; the second
+  stick shares port 1 with the mouse ([docs/GPIO_ATARI.md](docs/GPIO_ATARI.md))
 - **LEDs in your own case** (v1.54): power, drive and WLAN LEDs on the Pi's
   GPIO pins, set in `bm-amiga.ini` – the power LED dims with the audio filter,
   as on the real Amiga ([docs/LEDS.md](docs/LEDS.md))

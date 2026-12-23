@@ -897,6 +897,16 @@ static void card_load(void)
             kv_get(ini_text, "led_power_dim", c, sizeof c);
             bm_led_power_dim = !(ieq(c, "off") || ieq(c, "aus") || ieq(c, "0") || ieq(c, "no"));
         }
+        kv_get(ini_text, "gpiojoy", c, sizeof c);     /* v1.57: Atari joysticks on GPIO (bm_gpio_joy.c, PR #33) */
+        {
+            int v = (c[0] == '1' || c[0] == '2') && !c[1] ? c[0] - '0' : 0;
+#ifdef BM_GPIO_JOY
+            extern volatile int bm_gpio_joy_req;
+            bm_gpio_joy_req = v;
+#else
+            if (v) kprintf("[BM-CFG] gpiojoy=%d: GPIO joysticks are there on the Pi 4 and 400 only - ignored\n", v);
+#endif
+        }
         kv_get(ini_text, "usbauto", c, sizeof c);     /* v1.57: mount a USB stick when plugged in */
         { extern volatile int bm_usb_auto; bm_usb_auto = ieq(c, "on") || ieq(c, "an") || ieq(c, "1"); }
         kv_get(ini_text, "chipspeed", c, sizeof c);   /* v1.52 */

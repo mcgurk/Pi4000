@@ -622,6 +622,11 @@ if(AGA_PISTORM)
             PROPERTIES COMPILE_FLAGS "-Wno-unused-parameter -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0")
         # Pi4000: the Pi 4 / Pi 400 has no DWC2 USB stack - its own xHCI (VL805)
         if(NOT FRF_USB_HOST)
+            if(NOT AGA_PI3 AND NOT AGA_PI5)
+                # v1.57: Atari joysticks on GPIO, Pi 4/400 only (PR #33)
+                target_compile_definitions(Emu68.elf PRIVATE BM_GPIO_JOY=1)
+                target_sources(Emu68.elf PRIVATE ${AGA_PISTORM}/arm/bm_gpio_joy.c)
+            endif()
             target_sources(Emu68.elf PRIVATE
                 ${AGA_PISTORM}/arm/bm_xhci.c
                 ${AGA_PISTORM}/arm/bm_msc.c

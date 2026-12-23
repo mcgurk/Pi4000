@@ -31,6 +31,7 @@ for src in tests/*.c; do
     name=$(basename "$src" .c)
     extra=""
     case "$name" in
+        test_pi4_gpio_port1) extra="-pthread" ;;
         test_frf_guest_reset_keys)
             echo "int bm_kbjoy_layout; volatile int bm_rctrl_ramiga;" > "$T/stub.c"
             extra="machine/Emu68/src/frf_usb/native/frf_native_keyboard.c $T/stub.c" ;;
