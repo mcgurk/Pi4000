@@ -1513,6 +1513,7 @@ static void disassoc(void)
 
 static uint64_t join_t;
 static uint64_t join_retry_at;             /* v1.43: 0 = no second try planned */
+static int join_saved;                     /* v1.59: the network from wlan.txt, not one just typed in */
 static uint32_t join_retries;
 static void power_off(void);
 static int join_restarts;                  /* chip restarts since the last connection */
@@ -1626,11 +1627,21 @@ void bm_wlan_request_on(int on)
 void bm_wlan_request_scan(void) { w_want_scan = 1; }
 void bm_wlan_request_join(const char *ssid, const char *pw, int secure)
 {
+    join_saved = 0;
     join_retry_at = 0; join_retries = 0; join_restarts = 0;    /* a new wish: count from the start */
     scpy(w_join_ssid, ssid, sizeof w_join_ssid);
     scpy(w_join_pw, pw ? pw : "", sizeof w_join_pw);
     w_join_secure = secure;
     w_want_join = 1;
+}
+/* v1.59: the saved network at the start (or WLAN switched on): a failure that
+   looks like a wrong password is tried again too (issue #29). After a quick
+   restart the router may still hold the Pi's last connection and let the key
+   exchange run out - that is not the password, and a minute later it works. */
+void bm_wlan_request_join_saved(const char *ssid, const char *pw, int secure)
+{
+    bm_wlan_request_join(ssid, pw, secure);
+    join_saved = 1;
 }
 int bm_wlan_scanning(void) { return scanning || w_want_scan || scan_again_at; }
 
@@ -1971,7 +1982,7 @@ void bm_wlan_service(void)
                Before, only a restart helped (the Pi 400's first search,
                5 GHz and DFS channels, misses an access point now and then) */
             int pw_wrong = w_join_secure && !no_m1 && (join_done || join_fail == 215 || join_fail == 202 || join_fail == 223 || join_fail == 214) && !keyed;
-            if (!pw_wrong && w_join_ssid[0]) {
+            if ((!pw_wrong || join_saved) && w_join_ssid[0]) {
                 uint32_t wait = no_m1 && !join_retries ? 1000000u : join_retries < 3 ? 5000000u << join_retries : 30000000u;
                 join_retries++;
                 join_retry_at = us_now() + wait;
