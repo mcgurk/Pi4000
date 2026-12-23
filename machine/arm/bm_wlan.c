@@ -194,7 +194,26 @@ static void line_reset(void)
 
 /* One command. data: 0 none, 1 read, 2 write - nblk blocks of blksz bytes
    through the data port (buf, little-endian bytes as on the wire). */
+/* v1.59: what the SDIO bus costs, for amiga/sys/log.txt (issue #39: 1 MB/s from
+   the share on a Pi 4): single register commands (CMD52) count and us; data
+   from the chip and to it (CMD53) bytes and us; of that the word-by-word copy
+   through the data port. bm_log.c prints it every second. */
+volatile uint32_t bm_wlan_bus[7];   /* CMD52 n, us; in bytes, us; out bytes, us; port copy us */
+static uint32_t pio_us;
+static int sd_cmd_raw(uint32_t idx, uint32_t arg, uint32_t flags, int data, uint8_t *buf, uint32_t blksz, uint32_t nblk, uint32_t *resp);
 static int sd_cmd(uint32_t idx, uint32_t arg, uint32_t flags, int data, uint8_t *buf, uint32_t blksz, uint32_t nblk, uint32_t *resp)
+{
+    uint64_t t = us_now();
+    pio_us = 0;
+    int rc = sd_cmd_raw(idx, arg, flags, data, buf, blksz, nblk, resp);
+    uint32_t us = (uint32_t)(us_now() - t);
+    if (!data) { bm_wlan_bus[0]++; bm_wlan_bus[1] += us; }
+    else if (data == 1) { bm_wlan_bus[2] += blksz * nblk; bm_wlan_bus[3] += us; }
+    else { bm_wlan_bus[4] += blksz * nblk; bm_wlan_bus[5] += us; }
+    bm_wlan_bus[6] += pio_us;
+    return rc;
+}
+static int sd_cmd_raw(uint32_t idx, uint32_t arg, uint32_t flags, int data, uint8_t *buf, uint32_t blksz, uint32_t nblk, uint32_t *resp)
 {
     uint64_t t0 = us_now();
     uint32_t inhibit = 1u | ((data || (flags & 3) == R_48B) ? 2u : 0u);
@@ -228,6 +247,7 @@ static int sd_cmd(uint32_t idx, uint32_t arg, uint32_t flags, int data, uint8_t 
                 if (us_now() - t0 > 200000) { sd_errs++; line_reset(); return -7; }
             }
             uint8_t *p = buf + b * blksz;
+            uint64_t tp = us_now();
             for (uint32_t k = 0; k < blksz; k += 4, p += 4) {
                 if (data == 1) {
                     uint32_t w = erd(E_DATA);
@@ -236,6 +256,7 @@ static int sd_cmd(uint32_t idx, uint32_t arg, uint32_t flags, int data, uint8_t 
                     ewr(E_DATA, (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24));
                 }
             }
+            pio_us += (uint32_t)(us_now() - tp);
         }
         t0 = us_now();
         for (;;) {
