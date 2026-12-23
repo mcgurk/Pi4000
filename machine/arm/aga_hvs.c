@@ -3424,6 +3424,7 @@ static void osd_disp_gather(int d[BMD_N])
     d[BMD_VOLUME] = aga_hdmi_volume_get();
     d[BMD_SOFT_H] = __atomic_load_n(&soft_request_h, __ATOMIC_ACQUIRE);
     d[BMD_SOFT_V] = __atomic_load_n(&soft_request_v, __ATOMIC_ACQUIRE);
+    d[BMD_MONITOR] = hud_on ? 1 : 0;
 }
 
 /* the display values of the .uae, once the picture is up (core 3) */
@@ -3467,6 +3468,7 @@ static void osd_disp_apply_once(void)
     if (ok[BMD_VOLUME])  aga_hdmi_volume(v[BMD_VOLUME]);
     if (ok[BMD_SOFT_H])  aga_video_set_soft(0, v[BMD_SOFT_H]);
     if (ok[BMD_SOFT_V])  aga_video_set_soft(1, v[BMD_SOFT_V]);
+    if (ok[BMD_MONITOR]) hud_on = v[BMD_MONITOR] ? 1 : 0;   /* v1.58: Monitor is saved too (issue #27) */
 }
 
 static void osd_action(int item)
@@ -3802,7 +3804,8 @@ void aga_osd_soft_reset(void)
     osd_saved=0;
     osd_ss_unavailable=0;
     osd_row=0;
-    hud_on=0;
+    /* v1.58: Monitor (hud_on) stays on over an Amiga reset - it is a
+       display setting of the Pi, saved with the others (issue #27) */
 }
 
 static void osd_queue(int item, int dir)

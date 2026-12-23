@@ -513,6 +513,7 @@ static void sys_to_text(const msys_t *s, cfg_t *c)
 static const char *const disp_keys[BMD_N] = {
     "bm_scanlines", "bm_scan_shape", "bm_crt_mask", "bm_look", "bm_size", "bm_scale",
     "bm_brightness", "bm_gamma", "bm_flicker_fixer", "bm_hdmi_volume", "bm_soft_h", "bm_soft_v",
+    "bm_monitor",                                /* v1.58: F11 > Display > Monitor (issue #27) */
 };
 
 void bm_cfg_display_get(int v[BMD_N], int valid[BMD_N])
