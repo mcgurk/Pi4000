@@ -15,6 +15,7 @@
 #include "bm_fat.h"
 #include "bm_version.h"
 #include "aga_glue.h"
+#define BMHD_LOG_UNITS 5   /* bm_hd.c: BMHD_UNITS + the USB stick */
 
 /* 1 while WLAN is being tested (v1.28): amiga/sys/log.txt is written on
    every start without making the file first. 0 for the release. */
@@ -225,7 +226,7 @@ static void drain(void)
 
 static void second_line(void)
 {
-    static char l[2000]; char *p;
+    static char l[3000]; char *p;
     uint32_t u = __atomic_exchange_n(&bm_iv_usb_loop_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t c = __atomic_exchange_n(&bm_iv_vcia_gap_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t g = __atomic_exchange_n(&bm_iv_frame_gap_us, 0u, __ATOMIC_ACQ_REL);
@@ -282,6 +283,33 @@ static void second_line(void)
             for (int i = 0; i < 4; i++) { if (i) *p++ = '/'; p = num(p, h[i], 1); }
             p = lstr(p, "), COPER "); p = num(p, cn, 1);
             p = lstr(p, ", davon verschmolzen "); p = num(p, cm, 1);
+        }
+    }
+    {   /* v1.59: the Amiga's drives this second - read/written, requests, time
+           (issue #36: copying into an .hdf slower than to a network share) -
+           and what the SD card did for everyone (drives, floppies, SMB, log) */
+        extern volatile uint32_t bm_hd_st[][4], bm_sd_st[2][3];
+        extern const char *bm_hd_unit_name(int un);
+        static uint32_t hd_was[BMHD_LOG_UNITS][4], sd_was[2][3];
+        int any = 0;
+        for (int u = 0; u < BMHD_LOG_UNITS; u++) {
+            uint32_t d[4];
+            for (int k = 0; k < 4; k++) { uint32_t v = bm_hd_st[u][k]; d[k] = v - hd_was[u][k]; hd_was[u][k] = v; }
+            if (!d[2]) continue;
+            if (!any) { p = lstr(p, "\r\n          Laufwerke:"); any = 1; }
+            *p++ = ' '; p = lstr(p, bm_hd_unit_name(u)); p = lstr(p, " gelesen ");
+            p = num(p, d[0] / 1024u, 1); p = lstr(p, " KB, geschrieben "); p = num(p, d[1] / 1024u, 1);
+            p = lstr(p, " KB, Anfragen "); p = num(p, d[2], 1);
+            p = lstr(p, ", Zeit "); p = num(p, d[3] / 1000u, 1); p = lstr(p, " ms;");
+        }
+        uint32_t e[2][3];
+        for (int w = 0; w < 2; w++) for (int k = 0; k < 3; k++) { uint32_t v = bm_sd_st[w][k]; e[w][k] = v - sd_was[w][k]; sd_was[w][k] = v; }
+        if (any || e[1][0]) {
+            p = lstr(p, any ? " SD-Karte" : "\r\n          SD-Karte");
+            p = lstr(p, " lesen "); p = num(p, e[0][0], 1); p = lstr(p, " Befehle/"); p = num(p, e[0][1] / 2u, 1);
+            p = lstr(p, " KB/"); p = num(p, e[0][2] / 1000u, 1);
+            p = lstr(p, " ms, schreiben "); p = num(p, e[1][0], 1); p = lstr(p, " Befehle/"); p = num(p, e[1][1] / 2u, 1);
+            p = lstr(p, " KB/"); p = num(p, e[1][2] / 1000u, 1); p = lstr(p, " ms");
         }
     }
     char *first_end = p;   /* the rest only every 10 s: the file holds an hour, not two minutes */
