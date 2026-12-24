@@ -61,6 +61,16 @@ static int32_t req(uint32_t cmd, uint32_t unit, uint32_t lba, uint32_t count, ui
 }
 static void idle(void) { pg->state = BMHD_IDLE; bm_hd_service(); }
 static uint32_t U(void) { return BMHD_USB_UNIT | (pg->usb.mgen << 8); }
+/* v1.63, issue #43: the CD drive's requests are its own, with and without a stick */
+static int cd_ok(void)
+{
+    for (uint32_t l = 16; l < 100; l += 27) {
+        memset((void *)pg->data, 0xee, 4096);
+        if (req(BMHD_CD_READ, BMHD_CD_UNIT, l, 1, 0, NULL) != 1 || pg->state != BMHD_DONE) return 0;
+        for (int i = 0; i < 2048; i++) if (pg->data[i] != (uint8_t)l) return 0;
+    }
+    return req(BMHD_CD_READ, BMHD_CD_UNIT, 100, 1, 0, NULL) < 0 && pg->state == BMHD_ERROR;   /* past its end */
+}
 static int has_entry(uint32_t key, const char *want)
 {
     for (uint32_t i = 0; i < 100; i++) {
@@ -101,6 +111,8 @@ int main(int argc, char **argv)
       ufat_create("", "Spiele", 1, &d); ufat_create("Spiele", "Turrican.lha", 0, &f); ufat_write_at(&f, 0, ex, sizeof ex); }
     allow_write = 0; plug(NULL);
 
+    ok(bm_fat_mount(0) == 0, "the card mounts (test setup)");
+    bm_cd_boot("cdimage0=amiga/iso/test.iso,image\n");
     bm_hd_boot("");
     bm_hd_map(0, 0);
     extern volatile struct bmhd_shared *bm_hd_test_page(void);
@@ -108,6 +120,7 @@ int main(int argc, char **argv)
     ok(pg->usb.present == 1 && pg->usb.mounted == 0 && !strcmp((const char *)pg->usb.ui.dosname, "USB0"), "page: USB0 there, nothing mounted");
     ok(__builtin_offsetof(struct bmhd_shared, usb) == 0x1a4 && __builtin_offsetof(struct bmhd_shared, data) == 0x200, "page layout: usb at 0x1a4, data still at 0x200");
     ok(req(BMHD_FS_LOOKUP, BMHD_USB_UNIT | (pg->usb.mgen << 8), 0, 0, 0, "") == -226, "no stick: ERROR_NO_DISK");
+    ok(cd_ok(), "CD0 reads its disc, no stick in");
 
     plug(argv[2]); idle();
     ok(bm_usbd_state() == BM_USBD_IN && pg->usb.mounted == 0, "stick in, usbauto off: not mounted by itself");
@@ -141,6 +154,8 @@ int main(int argc, char **argv)
     plug(argv[3]); idle();
     ok(pg->usb.mounted == 1 && !strcmp((const char *)pg->usb.ui.volname, "EXSTICK"), "usbauto=on: plugged in, mounted (exFAT, label EXSTICK)");
     ok(read_all("Spiele/Turrican.lha", ex, sizeof ex), "exFAT: Spiele/Turrican.lha, all equal");
+    ok(cd_ok(), "CD0 reads its disc, a stick mounted");
+    ok(read_all("Spiele/Turrican.lha", ex, sizeof ex), "... and the stick still reads");
     /* changed for another stick, quickly */
     uint32_t before = U();
     plug(argv[2]); idle();

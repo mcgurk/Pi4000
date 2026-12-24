@@ -988,6 +988,7 @@ void bm_hd_service(void)
     uint32_t seq = s->seq, cmd = s->cmd, un = s->unit, lba = s->lba, n = s->count;
     int32_t res;
     volatile struct bmhd_fsinfo *fi = (volatile struct bmhd_fsinfo *)s->data;
+    int usb = 0;                                 /* the stick's slot USBI has the CD drive's unit number: */
     if ((un & 0xffu) == BMHD_USB_UNIT) {          /* v1.57: USB0:, for the mount it names */
         if (!usbd_mounted || (un >> 8) != (usbd_mgen & 0xffffffu)) {
             s->result = (uint32_t)-226;          /* ERROR_NO_DISK */
@@ -998,8 +999,9 @@ void bm_hd_service(void)
             return;
         }
         un = (uint32_t)USBI;
+        usb = 1;                                 /* v1.63 (issue #43): asked by unit 4 alone, CD0 read nothing */
     }
-    if ((un < (uint32_t)nunits || un == (uint32_t)USBI) && units[un].folder) {
+    if ((un < (uint32_t)nunits || usb) && units[un].folder) {
         char lnm[48];                            /* the name, for the log */
         {
             int i = 0;

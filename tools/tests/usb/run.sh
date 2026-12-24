@@ -13,8 +13,15 @@ sed 's/__asm__ volatile(/ASMSTUB(/' "$A/bm_hd.c" > "$T/bm_hd_host.c"
 sed 's/__asm__ volatile(/ASMSTUB(/' "$A/bm_cd.c" > "$T/bm_cd_host.c"
 gcc -O1 -g -w -DBM_FAT_HOST_TEST -DASMSTUB\(...\)='((void)0)' -I"$top/tools/tests/stub" -I"$A" -o "$T/u" \
     "$here/usbd_test.c" "$top/tools/tests/sd_file.c" "$A/bm_fat.c" "$A/bm_fat_usb.c" "$T/bm_hd_host.c" "$T/bm_cd_host.c"
-# the card (not used, but bm_hd.c wants one) and three sticks
-truncate -s 8M "$T/sd.img"
+# the card, with a CD image (sector n is full of bytes n), and three sticks
+dd if=/dev/zero of="$T/c.img" bs=1M count=63 status=none
+mkfs.vfat -F 32 "$T/c.img" >/dev/null
+python3 -c "import sys; sys.stdout.buffer.write(b''.join(bytes([i])*2048 for i in range(100)))" > "$T/test.iso"
+mmd -i "$T/c.img" ::amiga ::amiga/iso
+mcopy -i "$T/c.img" "$T/test.iso" ::amiga/iso/test.iso
+truncate -s 64M "$T/sd.img"
+parted -s "$T/sd.img" mklabel msdos mkpart primary fat32 1MiB 100%
+dd if="$T/c.img" of="$T/sd.img" bs=1M seek=1 conv=notrunc status=none
 dd if=/dev/zero of="$T/fat32.img" bs=1M count=64 status=none
 mkfs.vfat -F 32 -n MYSTICK "$T/fat32.img" >/dev/null           # no partition table
 printf 'Hello from the stick\n' > "$T/readme.txt"

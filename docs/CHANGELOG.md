@@ -2,8 +2,9 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
-## Not released yet
+## v1.63
 
+- **The CD drive CD0 reads again** (issue #43, thanks to VelocityNL for the log; all models): since v1.57 every read from a CD image failed, and `CD0:` said "no disk present" with any image. The place the USB stick `USB0:` got inside the hard disk code has the same number as the CD drive's unit, so the CD's requests went to the stick and were refused. Found with the log, reproduced and fixed on the PC; `tools/tests/usb/run.sh` now reads a CD image with and without a stick mounted.
 - **WLAN: a quick restart connects at the first try again** (all models): Pi4000 now signs off from the access point before it restarts, before it switches off, and when WLAN is switched off in the menu. Until now it left without a word: the access point kept the old connection for some minutes, and the first key exchange of a start in that time ran out (in the log: `key exchange status 8 reason 15`, `join failed (108)`). It then connected at a later try, 24 s after the start instead of 17, sometimes about 40. The sign-off took 20 ms; if the chip does not answer, the restart goes on after 1.5 s at most. Tested on a Pi 500 on 5 GHz with one access point: with v1.60 all 9 starts within 4 minutes of the last connection failed at the first try, with this change 8 of 8 worked (six times "Restart", twice "Power off"). WLAN off and on in the menu works too. Not tried on a Pi 3, Zero 2 W, 4 or 400. After pulling the plug while it runs, the first try can still fail.
 - **Raspberry Pi 500:** the network tests of 24 December are in [docs/PI500.md](PI500.md). With v1.60 the Amiga loads web pages, also after five Amiga resets and with "Own address", and copies of 700 MB came out identical both ways.
 
