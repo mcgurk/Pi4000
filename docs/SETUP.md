@@ -200,7 +200,8 @@ The ones most people need:
 - **Sound:** F11 → Sound → Sound output: HDMI, headphone jack (Pi 3 only) or a
   USB sound card (Pi 4 and 400).
 - **Controllers:** F11 → Bluetooth → Search controllers. USB controllers work on
-  the Pi 3. Without one: F11 → Controller → Keyboard joystick.
+  the Pi 3 and [Pi 4 / Pi 400](#usb-controllers-on-pi-4-and-pi-400).
+  To play with the keyboard, choose F11 → Controller → Keyboard joystick.
 - **WLAN:** F11 → WLAN:
   switch it on, choose the network, enter the password (WPA2). Afterwards you can copy ROMs, floppies and disks from the PC:
   - in the browser at `http://pi4000.local`
@@ -209,6 +210,29 @@ The ones most people need:
   a `Pi4000:` mode in Prefs/ScreenMode. Needs a real Kickstart 3.x, not AROS.
 - **RAM:** Chip RAM is set in F11 → Memory. Fast RAM is always the maximum,
   whatever the `.uae` file says.
+
+### USB controllers on Pi 4 and Pi 400
+
+Plug in the controller or receiver before starting Pi4000 or while it is
+running. The first controller uses Amiga port 2 by default. To change the
+port or assign buttons, open **F11 → Controller**. On a Pi 400 you can
+also open the menu with **Ctrl + Esc**.
+
+| USB input | What to use |
+| --- | --- |
+| Microsoft Xbox 360 Wireless Gaming Receiver (`045e:0719`) | Turn on a controller paired to the receiver's first channel. The driver requests a steady player-one light. |
+| Wired Xbox 360 input (`045e:028e`) | Connect a device with the Xbox 360 controller interface on interface 0. |
+| HID joystick or gamepad | Use a standalone device with one non-boot HID interface and a single unnumbered input report. Digital axes with values −1, 0 and +1 are supported. |
+
+For both Xbox input paths, the D-pad and left stick control direction.
+A and B default to Fire and Fire 2. A receiver reserves one of the two
+USB controller slots even when the controller is off. Only connected
+controllers count in the menu. If a GPIO joystick is enabled on the same
+Amiga port, it takes priority.
+
+The three devices tested on a Pi 400 were a Microsoft receiver with an
+Xbox 360 wireless controller, an Arduino adapter using wired Xbox 360
+input and an Arduino HID joystick (`2341:8036`). Each was tested separately.
 
 ## Switching off
 

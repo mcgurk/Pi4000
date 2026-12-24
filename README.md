@@ -85,7 +85,8 @@ Fusion). The actual emulator comes from **Emu68** and **AGA-Storm** – see
   automatic (at most 720p) or fixed 720p, 1080p or the monitor's resolution
 - Correct aspect ratio also on 4:3 and 5:4 monitors (from the monitor's EDID);
   scanlines, CRT mask, flicker fixer, brightness, gamma
-- USB keyboard and mouse with wheel (Pi 3, Pi 4/400), USB controllers (Pi 3)
+- USB keyboard, wheel mouse and controllers on Pi 3 and Pi 4/400
+  ([supported Pi 4/400 controllers](docs/SETUP.md#usb-controllers-on-pi-4-and-pi-400))
 - Pair Bluetooth controllers (F11 → Bluetooth); paired ones connect by
   themselves on the next start
 - **WLAN** (F11 → WLAN): pick a network from the list, enter the password
@@ -302,7 +303,9 @@ default applies.
   ([notes](docs/ZERO2W-COMPOSITE-USB-AUDIO.md))
 - **Raspberry Pi 4 / 400** – their own kernel (chosen automatically): SD card,
   USB keyboard and mouse, Bluetooth controllers, WLAN, HDMI sound, USB sound
-  cards and USB sticks (read-only); USB gamepads are not tested there yet
+  cards and USB sticks (read-only). [USB controller support](docs/SETUP.md#usb-controllers-on-pi-4-and-pi-400)
+  includes the Microsoft Xbox 360 Wireless Gaming Receiver, wired Xbox 360
+  input and standalone HID joysticks and gamepads with unnumbered reports.
 - **Raspberry Pi 500** – supported since v1.44, with a kernel of its own
   (chosen automatically), with WLAN; Bluetooth is still missing; see below
 

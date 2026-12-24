@@ -2,8 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
-## Not released yet
+## v1.61
 
+- **USB controllers on the Pi 4 and 400** (pull request #42 by mcgurk): the Microsoft Xbox 360 Wireless Gaming Receiver (`045e:0719`, the controller on its first channel), devices with the wired Xbox 360 interface (`045e:028e`) and HID joysticks and gamepads that are a device of their own with one unnumbered report. Up to two at once, plugged in at any time; the first is on port 2, buttons and port as set in F11 → Controller. A GPIO joystick on the same port goes first. Until now only the Pi 3 and Zero 2 W took USB controllers. Tested by mcgurk on a Pi 400 with three devices, one at a time; two at once, a separate Pi 4 and pads behind a hub are not tried yet. Changed against the pull request: a device that does not confirm its configuration is still used, as before, and the log says when a device is left out.
+- **HID joysticks whose axes know only -1, 0 and +1** (such as Arduino adapters) work on the Pi 3 and Zero 2 W too: their directions were never seen (pull request #42; tested on a Pi 400 and on the PC, not on a Pi 3).
 - **The test of the Pi 500's USB driver builds again:** `scripts/test-pi500-usb-qemu.sh` did not copy the files that came with USB sticks in v1.57. Only the test changed, not the kernels. It passes in QEMU.
 - **Building guide:** the address to clone from is this repository, and the number of PC tests is right again.
 - **Removed:** `logo_aga_rgb.h.orig`, an old copy of the start picture that nothing used.

@@ -54,7 +54,9 @@
   that addresses the registers directly could still get to the card.
 - **Raspberry Pi 4 / Pi 400:** USB (keyboard, mouse) has worked reliably since
   v1.04 through Pi4000's own driver for the VL805 (xHCI over PCIe) – tested on
-  the Pi 400: hubs only USB 2, gamepads not yet. Since v1.57 devices can be
+  the Pi 400: hubs only USB 2. USB controllers since v1.61, not every
+  type ([docs/SETUP.md](docs/SETUP.md#usb-controllers-on-pi-4-and-pi-400)); use a
+  USB and a Bluetooth controller one at a time, both go to the same port. Since v1.57 devices can be
   plugged in and out at any time, also behind a hub.
 - **USB sticks (since v1.57):** Pi 4, 400 and 500 only, FAT32 or exFAT, one
   stick at a time, read-only for now; FAT16 sticks (up to 2 GB), sticks with an
