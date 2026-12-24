@@ -147,6 +147,7 @@ static int deliver(struct Opener *o, struct IOSana2Req *io, const volatile UBYTE
 void net_soft(struct NetDev *nd)
 {
     volatile struct bmhd_net *n = nd->n;
+again:
     while (n->rx_tail != n->rx_head) {
         ULONG t = n->rx_tail;
         volatile struct bmhd_netslot *s = &n->rx[t % BMHD_NET_RX];
@@ -180,9 +181,17 @@ void net_soft(struct NetDev *nd)
         }
         n->rx_tail = t + 1;
     }
+    /* v1.62 (issue #39): all taken - an interrupt for the next one, please.
+       Only asked for here: a game that has taken the machine over never gets
+       more than one, as nobody asks again. */
+    if (nd->irq_on && !n->rx_irq) {
+        n->rx_irq = 1;
+        if (n->rx_tail != n->rx_head) goto again;        /* one came in between */
+    }
 }
 
-/* vertical blank and PORTS: frames waiting? */
+/* PORTS (the kernel, for a new frame) and vertical blank (in case that one was
+   missed): frames waiting? */
 void net_irq(struct NetDev *nd)
 {
     volatile struct bmhd_net *n = nd->n;
@@ -220,6 +229,7 @@ LONG net_open(struct NetDev *nd, struct IOSana2Req *io, ULONG unit, ULONG flags)
         nd->irq_on = 1;
         AddIntServer(INTB_VERTB, &nd->vbl);
         AddIntServer(3, &nd->ports);         /* INTB_PORTS */
+        nd->n->rx_irq = 1;
     }
     ndbg("[UAENET] OpenDevice uaenet.device 0\n");
     return 0;

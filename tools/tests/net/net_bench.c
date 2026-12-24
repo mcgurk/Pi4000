@@ -53,7 +53,7 @@ static void sync_to68k(void)                   /* kernel -> page */
 {
     wr(F(magic), hnet.magic, 4); wr(F(link), hnet.link, 4);
     wr(F(rx_head), hnet.rx_head, 4); wr(F(tx_tail), hnet.tx_tail, 4);
-    wr(F(rx_drop), hnet.rx_drop, 4);
+    wr(F(rx_drop), hnet.rx_drop, 4); wr(F(rx_irq), hnet.rx_irq, 4);
     for (int i = 0; i < 6; i++) wr(F(mac) + i, hnet.mac[i], 1);
     for (int s = 0; s < (int)BMHD_NET_RX; s++) {
         uint32_t o = F(rx) + s * sizeof(struct bmhd_netslot);
@@ -62,6 +62,7 @@ static void sync_to68k(void)                   /* kernel -> page */
 }
 static void sync_from68k(void)                 /* page -> kernel */
 {
+    hnet.rx_irq = rd(F(rx_irq), 4);
     hnet.rx_tail = rd(F(rx_tail), 4); hnet.tx_head = rd(F(tx_head), 4);
     for (int s = 0; s < (int)BMHD_NET_TX; s++) {
         uint32_t o = F(tx) + s * sizeof(struct bmhd_netslot);
@@ -93,6 +94,9 @@ static err_t wlan_out(struct netif *nf, struct pbuf *p, const ip4_addr_t *a)
     (void)nf; memcpy(sent, p->payload, p->tot_len); sent_n = p->tot_len; sent_dst = ntohl(a->addr); n_sent++;
     return 0;
 }
+
+static uint32_t n_irq;                         /* v1.62: interrupts asked of the chipset */
+void anet_irq(void) { n_irq++; }
 
 static uint32_t g32(const uint8_t *p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 static uint16_t g16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
@@ -363,6 +367,26 @@ int main(int argc, char **argv)
     wr(IOR3 + 36, 0, 4); wr(IOR3 + 76, BUFR + 4096, 4); begin(IOR3, 24, 1);           /* S2_READORPHAN */
     { uint8_t x[46] = {0}; amiga_send(0x86DD, gw, x, 46, 3); }                          /* IPv6: the kernel ignores it */
     check(!replied(IOR3), "IPv6 vom Amiga: kein Echo");
+
+    /* v1.62: an interrupt for the first frame after the driver took all, not for
+       each, and none when nobody takes them (a game has the machine) */
+    { uint8_t u[8 + 5] = {0}, e[100]; p16(u, 7); p16(u + 2, 0); p16(u + 4, 13);
+      uint8_t v[8 + 5] = {0}, ip[64]; p16(v, 1234); p16(v + 2, 7); p16(v + 4, 13);
+      uint32_t lv = mk_ip(ip, 17, 0x0A00020F, 0x08080404, v, sizeof v); amiga_send(0x0800, gw, ip, lv, 3);
+      p16(u + 2, g16(sent + 20));
+      memset(e, 0, 14); p16(e + 12, 0x0800); uint32_t l = mk_ip(e + 14, 17, 0x08080404, ME, u, sizeof u);
+      run_soft(); sync_from68k(); n_irq = 0;
+      for (int i = 0; i < 5; i++) bm_anet_from_wlan(e, l + 14);
+      check(n_irq == 1, "Interrupt: einer fuer fuenf Pakete, die zusammen kommen");
+      sync_to68k(); run_soft(); sync_from68k();
+      check(rd(F(rx_tail), 4) == rd(F(rx_head), 4), "... alle fuenf abgeholt");
+      bm_anet_from_wlan(e, l + 14);
+      check(n_irq == 2, "... der naechste meldet sich wieder");
+      for (int i = 0; i < 100; i++) bm_anet_from_wlan(e, l + 14);
+      check(n_irq == 2, "Niemand holt ab (Spiel): kein weiterer Interrupt");
+      sync_to68k(); run_soft(); sync_from68k(); bm_anet_from_wlan(e, l + 14);
+      check(n_irq == 3, "... danach geht es normal weiter");
+      sync_to68k(); run_soft(); sync_from68k(); }
 
     /* v1.47: a source port below 1024 stays (LPD printers), the Pi's own ports do not */
     { uint32_t rr[16]; memcpy(rr, R0, sizeof rr); rr[9] = IOR3; rr[14] = devbase; call("AbortIO", devvec(-36), rr); }

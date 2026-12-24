@@ -150,7 +150,9 @@ struct bmhd_net {
     uint32_t rx_head, rx_tail, tx_head, tx_tail;
     uint32_t rx_drop, tx_drop;
     uint8_t  mac[8];                     /* the Amiga's Ethernet address */
-    uint32_t pad[2];
+    uint32_t rx_irq;                     /* v1.62: 1 = the driver has taken all frames and wants an
+                                            interrupt for the next one; the kernel sets it to 0 */
+    uint32_t pad;
     struct bmhd_netslot rx[BMHD_NET_RX], tx[BMHD_NET_TX];
 };
 

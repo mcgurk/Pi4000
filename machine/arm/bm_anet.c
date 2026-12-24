@@ -86,6 +86,13 @@ static void adj16(uint8_t *ck, uint16_t o, uint16_t n)
 }
 static void adj32(uint8_t *ck, uint32_t o, uint32_t n) { adj16(ck, (uint16_t)(o >> 16), (uint16_t)(n >> 16)); adj16(ck, (uint16_t)o, (uint16_t)n); }
 
+#ifndef BM_ANET_HOST_TEST
+void aga_virtual_cia_irq(uint16_t bit, int active);   /* aga_glue.c: latches it in INTREQ, any core */
+static void anet_irq(void) { aga_virtual_cia_irq(0x0008u, 1); }   /* PORTS, level 2 */
+#else
+void anet_irq(void);
+#endif
+
 /* ---- to the Amiga ------------------------------------------------------ */
 
 static void to_guest(const uint8_t *eth, uint32_t n)
@@ -99,6 +106,11 @@ static void to_guest(const uint8_t *eth, uint32_t n)
     s->len = n;
     __asm__ volatile("dmb ish" ::: "memory");
     r->rx_head = h + 1;
+    __asm__ volatile("dsb ish" ::: "memory");
+    /* v1.62 (issue #39): tell the Amiga now, as a network card does. Before, it
+       looked once a frame (17 to 20 ms), and a copy to a share stood still that
+       long for every confirmation. */
+    if (r->rx_irq) { r->rx_irq = 0; anet_irq(); }
 }
 
 /* an IPv4 packet (ip, n bytes) to the Amiga, in a frame from the gateway */
@@ -486,6 +498,7 @@ void bm_anet_attach(volatile struct bmhd_net *r)
     for (int i = 0; i < 6; i++) r->mac[i] = guest_mac[i];
     r->rx_head = r->rx_tail = r->tx_head = r->tx_tail = 0;
     r->link = 0;
+    r->rx_irq = 0;
     __asm__ volatile("dmb ish" ::: "memory");
     r->magic = BMHD_NET_MAGIC;
     ring = r;
