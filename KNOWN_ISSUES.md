@@ -66,6 +66,10 @@
   motor is off (a few seconds after saving), when changing disks with F12 and
   before a restart. Pulling the power right after saving loses the last
   changes.
+- **Hard disk images:** on the Pi 4, 400 and 500 the last writes wait up to a
+  fraction of a second for more. Switch off with F11 → Switch off; pulling the
+  power while the Amiga is writing can lose the last 64 KB on top of what a real
+  Amiga would lose.
 - **Long file names:** the name of an `.adf` file can have at most 63
   characters, including `.adf`; many TOSEC names are longer. With 64 to 95
   characters the file is in the F12 list but does not load, with 96 or more it

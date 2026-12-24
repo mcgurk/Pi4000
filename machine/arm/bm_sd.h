@@ -23,6 +23,12 @@ uint32_t bm_sd_sectors(void);
 int bm_sd_read(uint32_t lba, uint32_t count, void *buf);
 int bm_sd_write(uint32_t lba, uint32_t count, const void *buf);
 
+/* v1.62: for the Amiga's hard disk images. The write may be held back up to
+ * 20 ms, to go to the card together with the ones after it; an error then
+ * shows at the next call. bm_sd_service() (core 2) sends what waits. */
+int bm_sd_write_hold(uint32_t lba, uint32_t count, const void *buf);
+void bm_sd_service(void);
+
 /* Obsolete, kept for old callers: does nothing any more. */
 void bm_sd_set_shared(int on);
 

@@ -8,6 +8,8 @@ int bm_sd_read(uint32_t lba, uint32_t n, void *b)
 { if (fseeko(sd_img, (off_t)lba * 512, SEEK_SET)) return -1; return fread(b, 512, n, sd_img) == n ? 0 : -2; }
 int bm_sd_write(uint32_t lba, uint32_t n, const void *b)
 { if (fseeko(sd_img, (off_t)lba * 512, SEEK_SET)) return -1; return fwrite(b, 512, n, sd_img) == n ? 0 : -2; }
+int bm_sd_write_hold(uint32_t lba, uint32_t n, const void *b) { return bm_sd_write(lba, n, b); }
+void bm_sd_service(void) {}
 void bm_sd_set_shared(int on) { (void)on; }
 uint32_t sd_card_sectors;
 uint32_t bm_sd_sectors(void) { return sd_card_sectors; }

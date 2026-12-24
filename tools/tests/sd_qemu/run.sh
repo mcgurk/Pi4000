@@ -15,6 +15,6 @@ for E in "" "-mbig-endian"; do
     rm -f "$T/sd.img"; truncate -s $SZ "$T/sd.img"
     timeout 40 qemu-system-aarch64 -M raspi3b -kernel "$T/t.elf" -drive file="$T/sd.img",if=sd,format=raw \
         -serial file:"$T/out.txt" -display none 2>/dev/null || true
-    echo "== ${E:-little endian} $SZ: $(grep -a DONE "$T/out.txt" || echo 'NO RESULT')"
+    echo "== ${E:-little endian} $SZ: $(grep -a -E "DONE|FAIL|copy of" "$T/out.txt" || echo 'NO RESULT')"
   done
 done

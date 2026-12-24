@@ -380,14 +380,6 @@ static void sd_lock(void)
 }
 static void sd_unlock(void) { __atomic_store_n(&sd_lock_word, 0u, __ATOMIC_RELEASE); }
 
-int bm_sd_init(void)
-{
-    sd_lock();
-    int rc = sd_init();
-    sd_unlock();
-    return rc;
-}
-
 /* v1.59: the card's own work, for amiga/sys/log.txt (issue #36): commands,
    sectors and microseconds, reads and writes apart */
 volatile uint32_t bm_sd_st[2][3];               /* [0] read, [1] write: commands, sectors, us */
@@ -401,26 +393,76 @@ static void sd_count(int w, uint32_t count, uint64_t t0)
     bm_sd_st[w][2] += fq ? (uint32_t)((t1 - t0) * 1000000u / fq) : 0;
 }
 
-int bm_sd_read(uint32_t lba, uint32_t count, void *buf)
+/* v1.62: small consecutive accesses in one command (bm_sd_cache.h). Not on the
+   Pi 3, whose controller here takes one block per command anyway. */
+static int sdc_raw(uint32_t lba, uint32_t n, uint8_t *buf, int is_read)
 {
     uint64_t t0;
-    sd_lock();
     __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t0));
-    int rc = xfer(lba, count, (uint8_t *)buf, 1);
-    sd_count(0, count, t0);
+    int rc = xfer(lba, n, buf, is_read);
+    sd_count(!is_read, n, t0);
+    return rc;
+}
+#include "bm_sd_cache.h"
+#ifdef AGA_PI3
+#define SDC_ON 0
+#else
+#define SDC_ON (!s_multi_off)
+#endif
+
+int bm_sd_init(void)
+{
+    sd_lock();
+    sdc_flush();
+    int rc = sd_init();
+    sdc_reset();
+    sd_unlock();
+    return rc;
+}
+
+int bm_sd_read(uint32_t lba, uint32_t count, void *buf)
+{
+    sd_lock();
+    int rc = sdc_read(lba, count, (uint8_t *)buf, s_sectors, SDC_ON);
     sd_unlock();
     return rc;
 }
 
 int bm_sd_write(uint32_t lba, uint32_t count, const void *buf)
 {
-    uint64_t t0;
     sd_lock();
-    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t0));
-    int rc = xfer(lba, count, (uint8_t *)(uintptr_t)buf, 0);
-    sd_count(1, count, t0);
+    int rc = sdc_write(lba, count, (const uint8_t *)buf, 0, 0);
     sd_unlock();
     return rc;
+}
+
+/* the Amiga's hard disk images: may wait up to 20 ms for the next sectors */
+int bm_sd_write_hold(uint32_t lba, uint32_t count, const void *buf)
+{
+    sd_lock();
+    int rc = sdc_write(lba, count, (const uint8_t *)buf, SDC_ON, now_us());
+    sd_unlock();
+    return rc;
+}
+
+/* core 2, every round: what waited long enough goes to the card */
+void bm_sd_service(void)
+{
+    if (!sdc_hn) return;
+    sd_lock();
+    sdc_tick(now_us());
+    sd_unlock();
+}
+
+/* before the Pi goes: everything to the card. If another core stopped in the
+   middle of a transfer, not for ever. */
+static void sd_last_flush(void)
+{
+    uint64_t t0 = now_us();
+    while (__atomic_exchange_n(&sd_lock_word, 1u, __ATOMIC_ACQUIRE))
+        if (now_us() - t0 > 1000000u) return;
+    sdc_flush();
+    sd_unlock();
 }
 
 void bm_pi_reboot(void)
@@ -429,6 +471,7 @@ void bm_pi_reboot(void)
         extern void bm_adf_flush_all(void) __attribute__((weak));
         if (bm_adf_flush_all) bm_adf_flush_all();
     }
+    sd_last_flush();
     volatile uint32_t *rstc = (volatile uint32_t *)(PM_BASE + 0x1c);
     volatile uint32_t *wdog = (volatile uint32_t *)(PM_BASE + 0x24);
 #ifdef __AARCH64EB__
@@ -448,6 +491,7 @@ void bm_pi_reboot(void)
    or GPIO3 is pulled to ground. Card writes are done before this is called. */
 void bm_pi_poweroff(void)
 {
+    sd_last_flush();
     volatile uint32_t *rstc = (volatile uint32_t *)(PM_BASE + 0x1c);
     volatile uint32_t *rsts = (volatile uint32_t *)(PM_BASE + 0x20);
     volatile uint32_t *wdog = (volatile uint32_t *)(PM_BASE + 0x24);

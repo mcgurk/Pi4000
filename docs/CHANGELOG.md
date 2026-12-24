@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.62
+
+- **Copying in small pieces is faster** (issue #36, thanks to Munjetta for the logs; Pi 4, 400 and 500): some copy programs move 512 bytes at a time, and each piece was an SD card command of its own – about 800 reads and 800 writes a second, 400 KB/s, with the Amiga's CPU waiting for the card. Small reads that follow each other now fetch up to 32 KB ahead (folders, hard disk images, CD images, directories), and small writes to a hard disk image that follow each other go to the card together, 64 KB at most. In the test with the real card driver in QEMU a copy of 600 such pieces takes 13 reads and 8 writes instead of 600 each; how much faster it is on a Pi is still to be measured. Everything is written in the same order as before and waits 20 ms at most for more; restarting and switching off in the menu write it first. The Pi 3 and Zero 2 W are unchanged: their card driver moves one block per command.
+
 ## v1.61
 
 - **USB controllers on the Pi 4 and 400** (pull request #42 by mcgurk): the Microsoft Xbox 360 Wireless Gaming Receiver (`045e:0719`, the controller on its first channel), devices with the wired Xbox 360 interface (`045e:028e`) and HID joysticks and gamepads that are a device of their own with one unnumbered report. Up to two at once, plugged in at any time; the first is on port 2, buttons and port as set in F11 → Controller. A GPIO joystick on the same port goes first. Until now only the Pi 3 and Zero 2 W took USB controllers. Tested by mcgurk on a Pi 400 with three devices, one at a time; two at once, a separate Pi 4 and pads behind a hub are not tried yet. Changed against the pull request: a device that does not confirm its configuration is still used, as before, and the log says when a device is left out.

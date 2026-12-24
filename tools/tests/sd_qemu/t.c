@@ -46,6 +46,18 @@ int main(void){
   one(5000,16,0,0,0,0); one(5100,16,0,0,1,1);
   e=bm_sd_write(bm_sd_sectors()-2,8,wb); kprintf("write over the end: %d\n",e);
   one(5200,300,0,0,0,0);
+  /* v1.62: 512 bytes at a time from one place to another, as in issue #36 */
+  { extern volatile uint32_t bm_sd_st[2][3];
+    test_force_single(0); for(int i=0;i<600*512;i++) wb[i]=rnd(); if(bm_sd_write(20000,600,wb)) fails++;
+    uint32_t c0=bm_sd_st[0][0], c1=bm_sd_st[1][0]; int bad=0;
+    for(uint32_t i=0;i<600;i++){ if(bm_sd_read(20000+i,1,rb)) bad=1; if(bm_sd_write_hold(30000+i,1,rb)) bad=2; bm_sd_service(); }
+    kprintf("copy of 600 x 512 bytes: %u reads, %u writes\n",bm_sd_st[0][0]-c0,bm_sd_st[1][0]-c1);
+    if(bm_sd_st[0][0]-c0>40 || bm_sd_st[1][0]-c1>200) bad=3;
+    uint32_t w=bm_sd_st[1][0]; for(uint32_t t=0;t<400000000u && bm_sd_st[1][0]==w;t++) bm_sd_service();   /* the rest goes by itself */
+    if(bm_sd_st[1][0]==w) bad=4;
+    test_force_single(1); for(int i=0;i<600*512;i++) rb[i]=0; if(bm_sd_read(30000,600,rb)) bad=5;
+    for(int i=0;i<600*512;i++) if(wb[i]!=rb[i]){ bad=6; break; }
+    if(bad){ fails++; kprintf("FAIL held copy %d\n",bad); } }
   /* a transfer broken off in the middle: the driver recovers, does the blocks one by one */
   { extern void test_break_at(unsigned); extern int test_multi_off(void);
     for(int k=0;k<2;k++){ test_force_single(0); test_break_at(k?0:5); uint8_t *w=wb; for(int i=0;i<40*512;i++) w[i]=rnd();

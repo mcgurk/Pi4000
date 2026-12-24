@@ -463,7 +463,7 @@ static int xfer(struct unit *u, uint32_t lba, uint32_t n, uint8_t *buf, int wr)
         if (lba < base + len) {
             uint32_t in = lba - base, k = len - in;
             if (k > n) k = n;
-            int rc = wr ? bm_sd_write(u->start[r] + in, k, buf) : bm_sd_read(u->start[r] + in, k, buf);
+            int rc = wr ? bm_sd_write_hold(u->start[r] + in, k, buf) : bm_sd_read(u->start[r] + in, k, buf);
             if (rc) return rc;
             buf += k * 512u; lba += k; n -= k;
         }
@@ -974,6 +974,7 @@ const char *bm_hd_unit_name(int un)               /* "DH1", for the log */
 void bm_hd_service(void)
 {
     volatile struct bmhd_shared *s = __atomic_load_n(&page, __ATOMIC_ACQUIRE);
+    bm_sd_service();                             /* v1.62: writes that waited for more */
     if (!s) return;
     cpu_service(s);
     net_service(s);
