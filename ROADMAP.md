@@ -8,9 +8,8 @@ release notes and disappear from here.
 - **Choosing the access point in the WLAN menu** – when several devices send
   the same network name (router and repeater), Pi4000 takes the strongest; a
   choice in the menu would let you pick a specific one.
-- **USB gamepads and USB sticks on the Raspberry Pi 4 / 400** – keyboard and
-  mouse work through Pi4000's own xHCI driver for the VL805; other device
-  classes are not tested there yet.
+- **USB gamepads and USB sticks on the Raspberry Pi 4 / 400** – test more
+  devices with the VL805 driver. See the [supported controller types](docs/SETUP.md#usb-controllers-on-pi-4-and-pi-400).
 
 ## Later
 
