@@ -36,7 +36,7 @@ The build tools are Linux programs. WSL runs them inside Windows.
    folder, and open PowerShell in that folder:
 
    ```powershell
-   git clone https://github.com/pawellenart/Pi4000.git
+   git clone https://github.com/simplemusic-repo/Pi4000.git
    ```
    ```powershell
    cd Pi4000
@@ -183,7 +183,7 @@ Before an image goes to somebody else, walk through
 wsl -d Ubuntu -- bash scripts/wsl-build.sh test
 ```
 
-Expected last line: `29 passed, 1 known failure(s), 0 failed`. The known one,
+Expected last line: `39 passed, 1 known failure(s), 0 failed`. The known one,
 `test_rc13_drive_id`, expects fewer floppy drives than the four that are now
 the default.
 

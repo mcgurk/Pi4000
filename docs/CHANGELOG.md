@@ -5,6 +5,7 @@ Newest version at the top. Each section can be copied as it is into the text of 
 ## Not released yet
 
 - **The test of the Pi 500's USB driver builds again:** `scripts/test-pi500-usb-qemu.sh` did not copy the files that came with USB sticks in v1.57. Only the test changed, not the kernels. It passes in QEMU.
+- **Building guide:** the address to clone from is this repository, and the number of PC tests is right again.
 
 ## v1.60
 
