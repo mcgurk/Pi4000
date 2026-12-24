@@ -4,7 +4,7 @@
  * VL805 USB 3 controller behind the BCM2711's PCIe root complex. This file
  * brings the PCIe link up, wakes the VL805 (the firmware loads its code on
  * request), and drives it as a plain xHCI host: devices straight on a root
- * port or a hub. Boot keyboards, mice and Xbox 360 receivers feed the
+ * port or a hub. Boot keyboards, mice and gamepads feed the
  * existing keyboard, mouse and virtual joystick paths.
  *
  * Runs on core 1 (the Pi 3 kernel has its own USB there). Everything the
@@ -319,8 +319,8 @@ static void evt_done(void)
 }
 
 /* one endpoint we listen to */
-#ifdef BM_XBOX360
-#include "bm_xbox360.h"
+#ifdef BM_USB_PAD
+#include "bm_usb_pad.h"
 /* DMA is a bump allocator. Reuse a pad's buffers after Disable Slot. */
 static struct {
     uint8_t *buf, *query;
@@ -328,13 +328,13 @@ static struct {
 } pad_dma[2];
 #endif
 struct hidep {
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
     struct usb_pad *pad;
     int out_dci;
     enum receiver_command out_busy;
     struct ring out;
 #endif
-    int slot, dci, kind;                                             /* kind 1 keyboard, 2 mouse, 3 Xbox 360 receiver */
+    int slot, dci, kind;                                             /* kind 1 keyboard, 2 mouse, 3+ gamepad */
     struct ring r;
     uint8_t *buf; uint32_t mps;
     uint8_t last[8];
@@ -354,7 +354,7 @@ static void hid_queue(struct hidep *e)
     ring_db((uint32_t)e->slot, (uint32_t)e->dci);
 }
 
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
 static void receiver_send(struct hidep *e, int query)
 {
     uint8_t *buf = pad_dma[e->pad - pads].query;
@@ -377,7 +377,7 @@ static void evt_other(volatile uint32_t *e)
     if (type == TRB_EV_TRANSFER) {
         uint32_t slot = get(&e[3]) >> 24, dci = (get(&e[3]) >> 16) & 0x1f;
         uint32_t code = get(&e[2]) >> 24, left = get(&e[2]) & 0xffffff;
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
         if (!(dci & 1u))
             for (int i = 0; i < neps; i++)
                 if (eps[i].slot == (int)slot && eps[i].out_dci && eps[i].out_dci == (int)dci) {
@@ -394,14 +394,14 @@ static void evt_other(volatile uint32_t *e)
                 if (code == 1 || code == 13) hid_report(&eps[i], eps[i].buf, eps[i].mps - (left < eps[i].mps ? left : eps[i].mps));
                 else {
                     LOG("[XHCI] slot %u ep %u: completion %u\n", slot, dci, code);
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
                     /* Release held inputs, but keep the original transfer
                        queue and let the hub report connection changes. */
                     if (eps[i].pad && code == 36) pad_release(eps[i].pad);
 #endif
                 }
                 hid_queue(&eps[i]);
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
                 if (eps[i].out_dci && eps[i].pad->led_pending) receiver_send(&eps[i], 0);
 #endif
             }
@@ -902,7 +902,7 @@ static void dev_remove(int slot)
         if (eps[i].slot == slot) {
             if (eps[i].kind == 1 && bm_xhci_keyboards) bm_xhci_keyboards--;
             if (eps[i].kind == 2 && bm_xhci_mice) bm_xhci_mice--;
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
             if (eps[i].pad) pad_remove(eps[i].pad);
 #endif
             eps[i] = eps[--neps];
@@ -910,7 +910,7 @@ static void dev_remove(int slot)
     }
     for (int i = 0; i < MAXHUB; i++) if (hubs[i].used && hubs[i].d.slot == slot) hubs[i].used = 0;
     int c = command(0, 0, 0, (TRB_DISABLE_SLOT << 10) | ((uint32_t)slot << 24), 0);
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
     /* Do not recycle buffers still potentially owned by the controller. */
     if (c != 1) {
         for (int i = 0; i < 2; i++)
@@ -1067,9 +1067,9 @@ static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int 
     }
     if (ua_probe(&d, scratch, total, cfgval, route, tt_slot)) return;   /* v1.22: a USB sound device */
     if (msc_probe(&d, scratch, total, cfgval, route, tt_slot)) return;  /* v1.57: a USB stick */
-    /* Boot keyboard/mouse and Xbox 360 wireless receiver endpoints. */
+    /* Boot keyboard/mouse and gamepad endpoints. */
     struct { int itf, kind, ep, mps, ival, rlen; } want[MAXEP];
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
     int receiver_itf = 0, out_ep = 0, out_mps = 0, out_interval = 0;
 #endif
     int nw = 0, itf = -1, kind = 0, rlen = 0;
@@ -1078,12 +1078,12 @@ static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int 
         if (x[1] == 4 && x[0] >= 9) {
             itf = x[2]; rlen = 0;
             kind = (x[5] == 3 && x[6] == 1 && x[7] <= 2) ? x[7] : 0;
-#ifdef BM_XBOX360
-            receiver_itf = pad_receiver(vid, pid, x);
-            if (receiver_itf) kind = 3;
+#ifdef BM_USB_PAD
+            if (!kind) kind = pad_candidate(vid, pid, x, scratch[4]);
+            receiver_itf = kind == PAD_RECEIVER;
 #endif
         }
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
         else if (receiver_itf && x[1] == 5 && x[0] >= 7 && !(x[2] & 0x80) && (x[3] & 3) == 3) {
             out_ep = x[2] & 15;
             out_mps = (x[4] | x[5] << 8) & 0x7ff;
@@ -1113,9 +1113,16 @@ static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int 
         e->slot = d.slot; e->dci = 2 * want[i].ep + 1; e->kind = want[i].kind;
         e->mps = (uint32_t)(want[i].mps ? want[i].mps : 8);
         if (e->mps > 64) e->mps = 64;
-#ifdef BM_XBOX360
-        if (e->kind == 3) {
-            e->pad = pad_x360_probe(d.slot, want[i].mps);
+#ifdef BM_USB_PAD
+        if (e->kind >= PAD_RECEIVER) {
+            if (e->kind == PAD_HID) {
+                int len = want[i].rlen;
+                if (!len || len > 1024) continue;
+                memset(scratch, 0, len);
+                c = control(&d, 0x81, 6, 0x2200, want[i].itf, len, scratch);
+                if (c != 1) continue;
+            }
+            e->pad = pad_probe(d.slot, e->kind, want[i].mps, scratch, want[i].rlen);
             if (!e->pad) continue;
             int index = e->pad - pads;
             if (!pad_dma[index].buf) pad_dma[index].buf = dma_alloc(64, 64);
@@ -1125,7 +1132,7 @@ static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int 
             ring_init_at(&e->r, pad_dma[index].ring, 16, 1);
             /* One asynchronous query for a pad already on when plugged in.
                Keep IN usable even if no valid OUT endpoint is offered. */
-            if (out_ep && out_mps >= 12 && out_mps <= 64 &&
+            if (e->kind == PAD_RECEIVER && out_ep && out_mps >= 12 && out_mps <= 64 &&
                 out_interval && (d.speed < 3 || out_interval <= 16)) {
                 if (!pad_dma[index].query) pad_dma[index].query = dma_alloc(64, 64);
                 if (!pad_dma[index].out_ring) pad_dma[index].out_ring = dma_alloc(16 * 16, 64);
@@ -1177,7 +1184,7 @@ static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int 
     c = command((uint32_t)ia, (uint32_t)(ia >> 32), 0, (TRB_CONFIG_EP << 10) | ((uint32_t)d.slot << 24), 0);
     LOG("[XHCI] port %d route %x: %d HID endpoint(s), Configure Endpoint %d\n", rport, route, neps - first, c);
     if (c != 1) {
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
         for (int i = first; i < neps; i++) if (eps[i].pad) eps[i].pad->slot = 0;
 #endif
         neps = first; return;
@@ -1200,7 +1207,13 @@ static void setup_device(int rport, uint32_t route, int speed, int tt_slot, int 
     for (int i = first; i < neps; i++) {
         LOG("[XHCI] %s on slot %d endpoint %d\n", eps[i].kind == 1 ? "keyboard" : eps[i].kind == 2 ? "mouse" : "gamepad", d.slot, eps[i].dci / 2);
         hid_queue(&eps[i]);
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
+        if (eps[i].pad) {
+            pad_mounted(eps[i].pad);
+            LOG("[PAD] %s on slot %d, IN %d, mps %u\n",
+                eps[i].kind == PAD_HID ? "HID" : eps[i].kind == PAD_WIRED ? "wired XInput" : "Xbox 360 receiver",
+                d.slot, eps[i].dci / 2, eps[i].mps);
+        }
         if (eps[i].out_dci) receiver_send(&eps[i], 1);
 #endif
     }
@@ -1232,7 +1245,7 @@ extern void aga_virtual_mouse_update(int dx, int dy, unsigned buttons);
 extern int frf_vcia_wheel_pair(uint8_t code);
 static void hid_report(struct hidep *e, const uint8_t *d, uint32_t n)
 {
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
     if (e->pad) { pad_report(e->pad, d, n); return; }
 #endif
     if (e->kind == 1 && n >= 8) {
@@ -1387,6 +1400,7 @@ void bm_xhci_main(void)
     dma_end = dma_next + BM_XHCI_DMA_SIZE - 4096u;                  /* last 4 KB: the mailbox bounce (aga_hvs.c) */
     rc = find_rc();
     uintptr_t win = find_win();
+    kprintf("[PAD] usb13\n");
     kprintf("[XHCI] Pi 4 USB: root complex at %p, window at %p, DMA %p\n", (void *)rc, (void *)win, (void *)dma_next);
     if (!rc || !win || !aga_chip_base) { kprintf("[XHCI] no PCIe - no USB\n"); for (;;) __asm__ volatile("wfe"); }
     if (pcie_up()) { kprintf("[XHCI] PCIe link down - no USB\n"); for (;;) __asm__ volatile("wfe"); }
@@ -1416,7 +1430,7 @@ void bm_xhci_main(void)
         if (e) { evt_other(e); evt_done(); continue; }
         ua_service();                                                /* v1.22: the USB sound device */
         msc_service();                                               /* v1.57: the stick's sectors for core 2 */
-#ifdef BM_XBOX360
+#ifdef BM_USB_PAD
         if (frf_tinyusb_gamepad_count()) pad_route();
 #endif
         if (bm_xhci_take_reboot()) bm_pi_reboot();

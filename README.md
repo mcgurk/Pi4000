@@ -305,7 +305,12 @@ default applies.
   cards and USB sticks (read-only). The Microsoft Xbox 360 Wireless Gaming
   Receiver (`045e:0719`) supports one paired controller on its first channel.
   The D-pad and left stick control direction. A and B default to Fire and
-  Fire 2. Use **Controller** to change button assignments or the Amiga port.
+  Fire 2. The same mapping works with wired Xbox 360 input (`045e:028e`).
+  Standalone USB HID joysticks and gamepads with a single unnumbered
+  report are also supported, including digital X/Y axes with values
+  −1, 0 and +1. Use **Controller** to change button assignments or the
+  Amiga port. Up to two USB input devices can act as controllers. A
+  wireless receiver reserves one of these slots even with its pad off.
 - **Raspberry Pi 500** – supported since v1.44, with a kernel of its own
   (chosen automatically), with WLAN; Bluetooth is still missing; see below
 

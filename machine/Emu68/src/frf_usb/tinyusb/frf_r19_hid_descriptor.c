@@ -229,6 +229,8 @@ uint32_t mask=bits==32u?0xffffffffu:((1u<<bits)-1u);
 static int scale_direction(int value,int min,int max) {
   if(max<=min) return 0;
   int midpoint=min+(max-min)/2;
+  /* The two endpoints of a three-position joystick are both active. */
+  if(max-min==2) return value==min?-1:value==max?1:0;
   int dead=(max-min)/5;
   if(dead<1)dead=1;
   return value<midpoint-dead?-1:value>midpoint+dead?1:0;

@@ -1,7 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only
- * Xbox 360 wireless receiver, channel one. Core 1 owns the state.
- * The Controller menu reads the number of active radio connections.
+ * Pi 4 USB controllers. Core 1 owns the state.
+ * The Controller menu reads the number of active controllers.
  */
+#include "../Emu68/src/frf_usb/tinyusb/frf_r19_hid_descriptor.h"
+
+enum pad_kind { PAD_RECEIVER = 3, PAD_WIRED, PAD_HID };
+
 extern volatile int bm_pad_port1, bm_gpio_joy_mode;
 extern uint32_t bm_pad_map(uint32_t, int, int *, int *);
 extern void aga_virtual_joy_set(int, uint16_t, int);
@@ -9,6 +13,8 @@ extern void aga_virtual_pad_auto(int, int);
 extern void aga_virtual_pad_buttons(int, uint32_t);
 
 struct usb_pad {
+    struct frf_hid_map map;
+    enum pad_kind kind;
     int slot, port, present;
     int led_pending;
     uint32_t buttons;
@@ -42,13 +48,25 @@ static int pad_receiver(unsigned vid, unsigned pid, const uint8_t *itf)
            itf[6] == 0x5d && itf[7] == 0x81;
 }
 
+/* Only probe standalone non-boot HID interfaces. Composite keyboards
+   and mice keep their original control transfer sequence. */
+static int pad_candidate(unsigned vid, unsigned pid, const uint8_t *itf, unsigned interfaces)
+{
+    if (pad_receiver(vid, pid, itf)) return PAD_RECEIVER;
+    if (itf[3]) return 0;
+    if (vid == 0x045e && pid == 0x028e && !itf[2] &&
+        itf[5] == 0xff && itf[6] == 0x5d && itf[7] == 1) return PAD_WIRED;
+    if (interfaces == 1 && itf[5] == 3 && !itf[6] && !itf[7]) return PAD_HID;
+    return 0;
+}
+
 static void pad_release(struct usb_pad *p);
 static void pad_presence(struct usb_pad *p, int present)
 {
     if (p->present == present) return;
     if (!present) pad_release(p);
     p->present = present;
-    p->led_pending = present;
+    p->led_pending = present && p->kind == PAD_RECEIVER;
     if (present) __atomic_add_fetch(&pad_count, 1, __ATOMIC_RELEASE);
     else __atomic_sub_fetch(&pad_count, 1, __ATOMIC_RELEASE);
 }
@@ -59,7 +77,7 @@ enum receiver_command { RX_IDLE, RX_QUERY, RX_LED1 };
 static enum receiver_command receiver_next(struct usb_pad *p, int busy, int query,
                                            uint8_t buf[12])
 {
-    if (busy) return RX_IDLE;
+    if (busy || p->kind != PAD_RECEIVER) return RX_IDLE;
     if (query) {
         static const uint8_t presence[12] = {8, 0, 15, 192};
         memcpy(buf, presence, sizeof presence);
@@ -72,13 +90,27 @@ static enum receiver_command receiver_next(struct usb_pad *p, int busy, int quer
     return RX_LED1;
 }
 
-static struct usb_pad *pad_x360_probe(int slot, unsigned mps)
+static struct usb_pad *pad_probe(int slot, enum pad_kind kind, unsigned mps,
+                                 const uint8_t *desc, unsigned len)
 {
-    if (mps < 24 || mps > 64) return 0;
+    if (!mps || mps > 64) return 0;
+    if ((kind == PAD_WIRED && mps < 20) || (kind == PAD_RECEIVER && mps < 24)) return 0;
     struct usb_pad *p = pad_reserve(slot);
     if (!p) return 0;
+    if (kind == PAD_HID) {
+        /* One complete input state per report. Split reports require
+           separate state per ID and are deliberately left unclaimed. */
+        if (!frf_hid_gamepad_parse(&p->map, desc, len) || p->map.has_ids ||
+            p->map.report_bits[0] > mps * 8) return 0;
+    }
     p->slot = slot;
+    p->kind = kind;
     return p;
+}
+
+static void pad_mounted(struct usb_pad *p)
+{
+    if (p->kind != PAD_RECEIVER) pad_presence(p, 1);
 }
 
 static void pad_output(int port, uint16_t joy, uint32_t buttons, int autof)
@@ -115,7 +147,7 @@ static void pad_route(void)
 
 /* Same input signature, byte order and dead zone as Pi 3's
    frf_tinyusb_xpad_vendor.c. Keep individual buttons for F11 mapping. */
-static int pad_x360_input(struct usb_pad *p, const uint8_t *d, unsigned len)
+static int pad_receiver_input(struct usb_pad *p, const uint8_t *d, unsigned len)
 {
     if (len < 2) return 0;
     if (d[0] & 8) {
@@ -130,8 +162,12 @@ static int pad_x360_input(struct usb_pad *p, const uint8_t *d, unsigned len)
     }
     /* Only controller input, never battery or headset messages. */
     if (d[0] != 0 || d[1] != 1 || len < 24 || d[4] != 0) return 0;
-    d += 4;
     pad_presence(p, 1);
+    return 1;
+}
+
+static void pad_x360_decode(struct usb_pad *p, const uint8_t *d)
+{
     int x = (int16_t)(d[6] | (d[7] << 8));
     int y = (int16_t)(d[8] | (d[9] << 8));
     int l = (d[2] & 4) || x < -10000, r = (d[2] & 8) || x > 10000;
@@ -144,14 +180,26 @@ static int pad_x360_input(struct usb_pad *p, const uint8_t *d, unsigned len)
         ((d[2] & 32u) << 1) | ((d[2] & 16u) << 3) |
         ((d[2] & 192u) << 2) | ((d[3] & 4u) << 8) |
         ((d[4] >= 128) << 11) | ((d[5] >= 128) << 12);
-    return 1;
 }
 
 static void pad_report(struct usb_pad *p, const uint8_t *d, unsigned len)
 {
     uint32_t old_buttons = p->buttons;
     uint16_t old_joy = p->joy;
-    if (!pad_x360_input(p, d, len)) return;
+    if (p->kind == PAD_HID) {
+        int fire;
+        uint32_t buttons, mask;
+        if (!frf_hid_gamepad_decode(&p->map, d, len, &p->joy, &fire)) return;
+        if (frf_hid_gamepad_decode_buttons(&p->map, d, len, &buttons, &mask))
+            p->buttons = buttons & mask;
+        else p->buttons = fire ? 1u : 0u;
+    } else {
+        if (p->kind == PAD_RECEIVER) {
+            if (!pad_receiver_input(p, d, len)) return;
+            d += 4;
+        } else if (len < 20 || d[0] != 0 || d[1] != 20) return;
+        pad_x360_decode(p, d);
+    }
     /* Repeated idle packets must not overwrite mouse or Bluetooth input. */
     if (!(old_joy | old_buttons | p->joy | p->buttons)) return;
     pad_route();
@@ -169,5 +217,6 @@ static void pad_release(struct usb_pad *p)
 static void pad_remove(struct usb_pad *p)
 {
     pad_presence(p, 0);
+    if (p->kind == PAD_HID) frf_hid_gamepad_forget(&p->map);
     p->slot = 0;
 }
