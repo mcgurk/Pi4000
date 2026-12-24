@@ -851,6 +851,7 @@ static void poll(void)
 
 /* ---- ioctl / iovar ---- */
 
+static uint32_t ioc_limit_us = 2000000;     /* how long a command may go unanswered */
 static int ioctl_x(int set, uint32_t cmd, const void *in, uint32_t inlen, void *out, uint32_t outlen)
 {
     uint32_t plen = inlen > outlen ? inlen : outlen;
@@ -877,7 +878,7 @@ static int ioctl_x(int set, uint32_t cmd, const void *in, uint32_t inlen, void *
     while (ioc_resp_len < 0) {
         poll();
         wake_chip();
-        if (us_now() - t0 > 2000000) { ioc_waiting = 0; kprintf("[WLAN] ioctl %u: no answer\n", cmd); return -3; }
+        if (us_now() - t0 > ioc_limit_us) { ioc_waiting = 0; kprintf("[WLAN] ioctl %u: no answer\n", cmd); return -3; }
     }
     ioc_waiting = 0;
     if (out && outlen) {
@@ -1519,13 +1520,17 @@ static void hs_service(void)
     hs_in_len = 0;
 }
 
-static void disassoc(void)
+static int send_leave(void)
 {
     uint8_t sv[12];                                             /* scb_val: reason, address */
     memset(sv, 0, sizeof sv);
     put32(sv, 3);                                               /* leaving */
     memcpy(sv + 4, hs_aa, 6);
-    if (ioctl_x(1, 52, sv, sizeof sv, 0, 0) == -3) {
+    return ioctl_x(1, 52, sv, sizeof sv, 0, 0);
+}
+static void disassoc(void)
+{
+    if (send_leave() == -3) {
         /* no answer (the chip is busy joining again): down and up stops everything */
         ioctl_x(1, 3, 0, 0, 0, 0);
         ioctl_set3(2, 1);
@@ -1707,14 +1712,61 @@ static void power_off(void)
 
 extern void bm_net_link(int up);
 
+/* Core 2: tell the access point that the Pi leaves, before the chip loses its
+   power. Without it the access point keeps the connection for some minutes and
+   the first key exchange of a start in that time runs out (Pi 500: 9 of 9
+   starts 22 to 235 s later failed, 2 of 2 after 16 and 33 minutes worked).
+   Takes about 1.1 s at most, when the chip does not answer. */
+static void sign_off(void)
+{
+    if (st != S_RUN || !link_up) return;
+    uint64_t t0 = us_now();
+    ioc_limit_us = 300000;
+    int rc = send_leave();
+    ioc_limit_us = 2000000;
+    /* the chip reports the end of the connection: then it is on the air */
+    uint64_t t1 = us_now();
+    while (!rc && link_up && us_now() - t1 < 300000) poll();
+    int left = !link_up;
+    us_wait(20000);
+    kprintf("[WLAN] signed off from the access point: %d, %s (%u ms)\n", rc, left ? "confirmed" : "not confirmed",
+            (uint32_t)((us_now() - t0) / 1000));
+}
+/* The Pi restarts or switches off: any core, once, nothing on WLAN after it.
+   The chip is core 2's: another core asks and waits, but never for ever. */
+static int bye;                            /* 1 asked for, 2 done */
+static uint64_t service_core = ~0ull;      /* MPIDR of the core that runs bm_wlan_service() */
+static uint64_t this_core(void) { uint64_t m; __asm__ volatile("mrs %0, mpidr_el1" : "=r"(m)); return m; }
+void bm_wlan_sign_off(void)
+{
+    if (st != S_RUN || !link_up || __atomic_load_n(&bye, __ATOMIC_ACQUIRE) == 2) return;
+    if (this_core() == service_core) {
+        sign_off();
+        __atomic_store_n(&bye, 2, __ATOMIC_RELEASE);
+        return;
+    }
+    uint64_t t0 = us_now();
+    __atomic_store_n(&bye, 1, __ATOMIC_RELEASE);
+    while (__atomic_load_n(&bye, __ATOMIC_ACQUIRE) != 2 && us_now() - t0 < 1500000) {}
+}
+
 /* core 2, every round */
 void bm_wlan_service(void)
 {
     uint64_t t = us_now();
+    service_core = this_core();
+    if (__atomic_load_n(&bye, __ATOMIC_ACQUIRE)) {
+        if (__atomic_load_n(&bye, __ATOMIC_ACQUIRE) == 1) {
+            sign_off();
+            __atomic_store_n(&bye, 2, __ATOMIC_RELEASE);
+        }
+        return;
+    }
     if (w_want_off) {
         w_want_off = 0;
         if (st != S_IDLE) {
             if (st == S_RUN && link_up) bm_net_link(0);
+            sign_off();
             power_off();
             if (fwb) { tlsf_free(tlsf, fwb); fwb = 0; }
             if (nvb) { tlsf_free(tlsf, nvb); nvb = 0; }

@@ -23,6 +23,7 @@ typedef struct {
 
 /* the chip (core 2) */
 void bm_wlan_service(void);
+void bm_wlan_sign_off(void);   /* any core: before a restart or switching off */
 void bm_wlan_request_on(int on);
 void bm_wlan_request_scan(void);
 void bm_wlan_request_join(const char *ssid, const char *pw, int secure);

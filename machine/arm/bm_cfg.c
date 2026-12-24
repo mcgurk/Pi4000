@@ -2116,6 +2116,10 @@ void bm_off_service(void)
     frf_osd_set_cpu_pause(1);
     bm_adf_flush_all();
     if (sd_ok) bm_rtc_save();
+    {   /* the access point is told, or the next start's key exchange fails */
+        extern void bm_wlan_sign_off(void) __attribute__((weak));
+        if (bm_wlan_sign_off) bm_wlan_sign_off();
+    }
     off_state = 2;
     kprintf("[BM-CFG] safe to switch off\n");
     {   /* the log (if on) gets its last lines, then the Pi stops for real */

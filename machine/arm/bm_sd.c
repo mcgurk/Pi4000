@@ -471,6 +471,10 @@ void bm_pi_reboot(void)
         extern void bm_adf_flush_all(void) __attribute__((weak));
         if (bm_adf_flush_all) bm_adf_flush_all();
     }
+    {   /* the access point is told, or the next start's key exchange fails */
+        extern void bm_wlan_sign_off(void) __attribute__((weak));
+        if (bm_wlan_sign_off) bm_wlan_sign_off();
+    }
     sd_last_flush();
     volatile uint32_t *rstc = (volatile uint32_t *)(PM_BASE + 0x1c);
     volatile uint32_t *wdog = (volatile uint32_t *)(PM_BASE + 0x24);

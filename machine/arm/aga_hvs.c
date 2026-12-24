@@ -6012,6 +6012,8 @@ void aga_reboot(int tryboot)
     aga_diag_inc(AGA_D_REBOOTS);
     {   extern void bm_adf_flush_all(void) __attribute__((weak));   /* Pi4000: written floppies first */
         if (bm_adf_flush_all) bm_adf_flush_all(); }
+    {   extern void bm_wlan_sign_off(void) __attribute__((weak));   /* Pi4000: the access point is told */
+        if (bm_wlan_sign_off) bm_wlan_sign_off(); }
 #ifdef FRF_VIRTUAL_AGA
     /* Standalone has no physical reset-line housekeeper to save the previous
        session. Save it explicitly before the Pi watchdog reset. */
