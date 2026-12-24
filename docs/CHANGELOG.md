@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## Not released yet
+
+- **The test of the Pi 500's USB driver builds again:** `scripts/test-pi500-usb-qemu.sh` did not copy the files that came with USB sticks in v1.57. Only the test changed, not the kernels. It passes in QEMU.
+
 ## v1.60
 
 - **"Software Failure, DH0" when writing to a hard disk image** (all models; pull request #41 by Paweł Lenart): copying a file to a hard disk image could stop the file system with error 80000004 or 8000000B, most often with a very big file on the disk. The hard disk driver did the whole transfer on the stack of the program that asked for it, and Kickstart 3.1's file system has only 512 bytes there. The driver now does the transfers in a task of its own, as other Amiga drivers do. It takes 28 bytes of the caller's stack instead of about 200. Tested by Paweł Lenart on a Pi 500 with Kickstart 3.1 and FFS (thousands of files, disk checked afterwards) and in QEMU, where v1.59 crashed with a 468 MB file on the disk and the new driver did not; not tried on a Pi 3 or 4 yet.
