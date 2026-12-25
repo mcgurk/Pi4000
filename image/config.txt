@@ -67,6 +67,11 @@ kernel=kernel-pi4.img
 max_framebuffers=2
 hdmi_force_hotplug=1
 
+# Compute Module 4 (v1.64): its USB sockets on the chip's own xHCI controller,
+# the only one there Pi4000 has a driver for
+[cm4]
+otg_mode=1
+
 # Pi 500 (v1.44, contributed by Pawel Lenart, docs/PI500.md) -> its own kernel.
 # The firmware chooses the resolution; the hdmi_ lines above do nothing here.
 # No core_freq=250: that is the other models' value (docs/PI500.md).

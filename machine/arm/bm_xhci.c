@@ -98,7 +98,7 @@ static uintptr_t xhci;                       /* the VL805's BAR0 (virtual) */
 #ifndef AGA_PI5
 /* the root complex's registers: /scb's pcie node, translated by /scb's
    ranges, whose parent cell start_rpi64.c replaced with the virtual address */
-static uintptr_t find_rc(void)
+static uintptr_t find_scb(uint32_t want)
 {
     of_node_t *scb = dt_find_node("/scb");
     if (!scb) return 0;
@@ -109,7 +109,6 @@ static uintptr_t find_rc(void)
     int sb = (int)dt_get_property_value_u32(scb, "#size-cells", 1, 1);
     const uint32_t *v = (const uint32_t *)r->op_value;
     int n = r->op_length / 4, st = ab + ac + sb;
-    const uint32_t want = 0x7d500000u;
     for (int i = 0; i + st <= n; i += st) {
         uint32_t bus = v[i + ab - 1];                                /* device tree cells: big-endian, as we are */
         uint32_t cpu = v[i + ab + ac - 1];
@@ -119,6 +118,7 @@ static uintptr_t find_rc(void)
     }
     return 0;
 }
+static uintptr_t find_rc(void) { return find_scb(0x7d500000u); }
 
 static uintptr_t find_win(void)
 {
@@ -1298,7 +1298,7 @@ static int xhci_start(void)
     while (now() < end && (rd(op) & 2u)) mdelay(1);
     while (now() < end && (rd(op + 4) & (1u << 11))) mdelay(1);
     if (rd(op + 4) & (1u << 11)) {
-        LOG("[XHCI] controller does not come out of reset: USBCMD %08x USBSTS %08x, BAR0 %08x\n", rd(op), rd(op + 4), cfg_rd(1, 0x10));
+        LOG("[XHCI] controller does not come out of reset: USBCMD %08x USBSTS %08x, BAR0 %08x\n", rd(op), rd(op + 4), rc ? cfg_rd(1, 0x10) : 0u);
         return -2;
     }
     if (maxslots > 16) maxslots = 16;
@@ -1394,6 +1394,55 @@ static void scan_hubs(void)
 #ifdef AGA_PI5
 #include "pi500_xhci.h"
 #else
+/* v1.64 (issue #45): the Compute Module 4 has no VL805. Its USB pins lead to
+   the BCM2711's own xHCI controller - when config.txt has otg_mode=1 ([cm4]),
+   else to the DWC2, which this kernel has no driver for. The two share one
+   PHY, so the firmware makes that choice. Only on a Compute Module (board
+   type 14, 4S 15), and only when no USB controller sits behind its PCIe:
+   carrier boards with a VL805 of their own worked before and stay as they were. */
+static int is_cm4(void)
+{
+    extern uint32_t frf_get_board_revision(void);
+    uint32_t r = frf_get_board_revision(), t = (r >> 4) & 0xffu;
+    return (r & (1u << 23)) && (t == 0x14u || t == 0x15u);
+}
+static uintptr_t cm4_xhci(void)
+{
+    uintptr_t a = find_scb(0x7e9c0000u);
+    if (!a) return 0;
+    mb[0] = __builtin_bswap32(8u * 4u); mb[1] = 0;
+    mb[2] = __builtin_bswap32(0x00028001u);                         /* SET_POWER_STATE */
+    mb[3] = __builtin_bswap32(8u); mb[4] = 0;
+    mb[5] = __builtin_bswap32(3u);                                  /* USB */
+    mb[6] = __builtin_bswap32(3u);                                  /* on, wait until it is */
+    mb[7] = 0;
+    int e = aga_mbox_property_slow(mb, sizeof mb);
+    kprintf("[XHCI] Compute Module 4: the chip's own USB at %p, power on (%d, state %08x)\n", (void *)a, e, __builtin_bswap32(mb[6]));
+    mdelay(20);
+    uint32_t cap = rd(a);
+    if ((cap >> 16) < 0x95u || (cap >> 16) > 0x200u) {
+        kprintf("[XHCI] Compute Module 4: no controller there (%08x) - is otg_mode=1 in config.txt?\n", cap);
+        return 0;
+    }
+    rc = 0;                                                          /* no PCIe from here on */
+    return a;
+}
+static int vl805_start(uintptr_t win, int cm4)
+{
+    if (!rc || !win) { kprintf("[XHCI] no PCIe\n"); return -1; }
+    if (pcie_up()) { kprintf("[XHCI] PCIe link down\n"); return -1; }
+    if (cm4 && cfg_rd(1, 0x08) >> 8 != 0x0c0330u) { kprintf("[XHCI] PCIe: something else, no USB controller\n"); return -1; }
+    for (int t = 0; ; t++) {                                        /* the chip's code: up to three tries */
+        vl805_notify();
+        mdelay(100);
+        if (pcie_bar()) { kprintf("[XHCI] VL805 BAR0 does not stick\n"); return -1; }
+        if (cfg_rd(1, 0x50) || t == 2) break;
+        mdelay(200);
+    }
+    xhci = win;                                                      /* BAR0 = the window's start */
+    return 0;
+}
+
 void bm_xhci_main(void)
 {
     /* a PCIe access that goes wrong raises an SError: on this core it stays
@@ -1407,16 +1456,8 @@ void bm_xhci_main(void)
     rc = find_rc();
     uintptr_t win = find_win();
     kprintf("[XHCI] Pi 4 USB: root complex at %p, window at %p, DMA %p\n", (void *)rc, (void *)win, (void *)dma_next);
-    if (!rc || !win || !aga_chip_base) { kprintf("[XHCI] no PCIe - no USB\n"); for (;;) __asm__ volatile("wfe"); }
-    if (pcie_up()) { kprintf("[XHCI] PCIe link down - no USB\n"); for (;;) __asm__ volatile("wfe"); }
-    for (int t = 0; ; t++) {                                        /* the chip's code: up to three tries */
-        vl805_notify();
-        mdelay(100);
-        if (pcie_bar()) { kprintf("[XHCI] VL805 BAR0 does not stick - no USB\n"); for (;;) __asm__ volatile("wfe"); }
-        if (cfg_rd(1, 0x50) || t == 2) break;
-        mdelay(200);
-    }
-    xhci = win;                                                      /* BAR0 = the window's start */
+    int cm4 = is_cm4();
+    if (!aga_chip_base || (vl805_start(win, cm4) && (!cm4 || !(xhci = cm4_xhci())))) { kprintf("[XHCI] no USB\n"); for (;;) __asm__ volatile("wfe"); }
     if (xhci_start()) { kprintf("[XHCI] controller did not start - no USB\n"); for (;;) __asm__ volatile("wfe"); }
     scratch = dma_alloc(1024, 64);
     for (uint32_t p = 1; p <= ports; p++) {                          /* power on */
