@@ -6,6 +6,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "bm_cfg.h"
+#include "frf_cpu_speed.h"
 #include "bm_sd.h"
 #include "bm_fat.h"
 #include <stddef.h>
@@ -111,16 +112,24 @@ static const struct { const char *key, *name; uint32_t ips; } cpu_speeds[] = {
     { "000-7",  "68000 7 MHz A500",     700000u },
 };
 #define NCPUSPEED ((int)(sizeof cpu_speeds / sizeof cpu_speeds[0]))
-static int cpu_speed_i;
 /* v1.52: the CPU's way to Chip RAM. 0: at the A4000's 7 MHz, as on the real
    machine (default). 1: not held back - like Amiberry and WinUAE; programs
    that keep their data in Chip RAM run faster, timing-sensitive ones may
    not. bm-amiga.ini chipspeed=real|fast, F11 -> System -> Chip RAM speed. */
 volatile int bm_chip_fast;
-static void cpu_speed_apply(void)
+/* Each profile has a distinct limit. Derive the selection from the
+   request itself so the index and limit cannot get out of sync. */
+int bm_cpu_speed_get(int *pending)
 {
-    extern volatile uint32_t frf_cpu_ips;
-    __atomic_store_n(&frf_cpu_ips, cpu_speeds[cpu_speed_i].ips, __ATOMIC_RELEASE);
+    uint32_t r = __atomic_load_n(&frf_cpu_ips, __ATOMIC_ACQUIRE);
+    if (pending) *pending = !!(r & FRF_SPEED_PENDING);
+    for (int i = 0; i < NCPUSPEED; i++)
+        if (cpu_speeds[i].ips == (r & ~FRF_SPEED_PENDING)) return i;
+    return 0;
+}
+static void cpu_speed_apply(int i)
+{
+    frf_speed_request(cpu_speeds[i].ips);
 }
 #ifdef AGA_PI5                  /* the Pi 500 has no jack: HDMI from the start, "jack" in the ini too */
 static int    audio_jack = 0;
@@ -901,7 +910,8 @@ static void card_load(void)
         if (bm_chip_fast) kprintf("[BM-CFG] Chip RAM speed: fast (not held to 7 MHz)\n");
         kv_get(ini_text, "cpu", c, sizeof c);
         for (int i = 0; c[0] && i < NCPUSPEED; i++)
-            if (ieq(c, cpu_speeds[i].key)) { cpu_speed_i = i; cpu_speed_apply(); }
+            if (ieq(c, cpu_speeds[i].key)) cpu_speed_apply(i);
+        int cpu_speed_i = bm_cpu_speed_get(NULL);
         if (cpu_speed_i) kprintf("[BM-CFG] CPU speed %s (%u instructions a second)\n", cpu_speeds[cpu_speed_i].name, cpu_speeds[cpu_speed_i].ips);
         kv_get(ini_text, "takt", c, sizeof c);
         if (c[0]) {
@@ -1942,27 +1952,26 @@ int  bm_osd_mouse_pct(void) { return bm_mouse_pct; }
 /* v1.37: CPU speed - full, then from the fastest CPU down to the A500 */
 const char *bm_osd_cpuspeed_name(int en)
 {
+    int cpu_speed_i = bm_cpu_speed_get(NULL);
     return cpu_speeds[cpu_speed_i].name ? cpu_speeds[cpu_speed_i].name : en ? "Full (JIT)" : "Voll (JIT)";
 }
 void bm_osd_cpuspeed_step(int dir)
 {
+    int cpu_speed_i = bm_cpu_speed_get(NULL);
     int i = cpu_speed_i + (dir > 0 ? 1 : dir < 0 ? -1 : 0);
     if (i < 0) i = 0;
     if (i >= NCPUSPEED) i = NCPUSPEED - 1;
     if (i == cpu_speed_i) return;
-    cpu_speed_i = i;
-    cpu_speed_apply();
+    cpu_speed_apply(i);
     kprintf("[BM-CFG] CPU speed: %s\n", bm_osd_cpuspeed_name(1));
 }
 /* v1.52: C:CPUSpeed on the Amiga (bm_hd.c). Index as in cpu_speeds[];
    only until power-off - like the menu, it is saved only with "Save". */
-int bm_cpu_speed_get(void) { return cpu_speed_i; }
 int bm_cpu_speed_set(int i)
 {
     if (i < 0 || i >= NCPUSPEED) return -1;
-    if (i != cpu_speed_i) {
-        cpu_speed_i = i;
-        cpu_speed_apply();
+    if (i != bm_cpu_speed_get(NULL)) {
+        cpu_speed_apply(i);
         kprintf("[BM-CFG] CPU speed from the Amiga (CPUSpeed): %s\n", bm_osd_cpuspeed_name(1));
     }
     return 0;
@@ -2182,7 +2191,7 @@ int bm_osd_save_restart(const int disp[BMD_N])
     kv_set(ini_text, &ini_len, 4096, "lang", lang_en ? "en" : "de");
     kv_set(ini_text, &ini_len, 4096, "pause", pause_on ? "on" : "off");
     kv_set(ini_text, &ini_len, 4096, "turbo", floppy_turbo ? "on" : "off");
-    kv_set(ini_text, &ini_len, 4096, "cpu", cpu_speeds[cpu_speed_i].key);
+    kv_set(ini_text, &ini_len, 4096, "cpu", cpu_speeds[bm_cpu_speed_get(NULL)].key);
     kv_set(ini_text, &ini_len, 4096, "chipspeed", bm_chip_fast ? "fast" : "real");
     {   char b[16]; b[0] = (char)('0' + stereo_i); b[1] = 0; kv_set(ini_text, &ini_len, 4096, "stereo", b);
         itoa_s(b, bm_mouse_pct); kv_set(ini_text, &ini_len, 4096, "maus", b);

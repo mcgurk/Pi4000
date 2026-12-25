@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.65
+
+- **`CPUSpeed` is only done when the new speed really applies** (pull request #46 by mcgurk, tested on a Pi 400; all models): the command, also in WHDLoad start scripts, could return a moment before the CPU had taken over the new limit, so the next program started at the old speed. It now waits until the CPU has confirmed the change. A speed picked in the F11 menu in the meantime still wins.
+
 ## v1.64
 
 - **Compute Module 4: USB sockets** (issue #45, thanks to theshinyknight; not tested on real hardware yet): keyboard, mouse and every other USB device were dead on a Compute Module 4. It has no VL805, the USB chip of the Pi 4 and 400, and Pi4000 only knew that one. It now uses the USB controller inside the BCM2711. That needs `otg_mode=1` in `config.txt`, which the new image has. After an update without flashing, add these two lines at the end of `config.txt` on the drive `PI4000-BOOT`: `[cm4]` and `otg_mode=1`. Carrier boards with a VL805 of their own, and all other models, work as before.

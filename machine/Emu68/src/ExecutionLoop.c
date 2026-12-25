@@ -382,7 +382,15 @@ uint32_t emu68_get_irq_check(void) { return emu68_last_irq_check; }
    live in v20) are weighed against the time gone by; when ahead, the loop
    waits - but never past an interrupt the 68k would take. A burst of at most
    1 ms is allowed, so a 68k asleep on STOP does not save up time. */
-volatile uint32_t frf_cpu_ips;
+uint32_t frf_cpu_ips;
+
+/* Core 2: the guest may be polling cpu_req inside a translated loop at
+   full speed. Ask it to return without injecting a guest interrupt. */
+void frf_speed_kick(void)
+{
+    extern struct M68KState *__m68k_state;
+    __atomic_store_n(&__m68k_state->THROTTLE, 1, __ATOMIC_RELEASE);
+}
 #include "../../arm/frf_cpu_speed.h"
 static frf_thr_t thr;
 static uint64_t thr_f;
@@ -408,7 +416,7 @@ static void __attribute__((noinline)) cpu_throttle(struct M68KState *ctx, uint32
     __asm__ volatile("mov %0, " CTX_INSN_COUNT_ASM : "=r"(ins));
     if (!thr_f) __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(thr_f));
     if (!thr_f) thr_f = 54000000u;
-    ctx->THROTTLE = 1;
+    __atomic_store_n(&ctx->THROTTLE, 1, __ATOMIC_RELAXED);
     uint64_t now = thr_now();
     uint64_t wait = frf_thr_step(&thr, now, ins, ips, thr_f);
     if (!wait) return;
@@ -419,12 +427,26 @@ static void __attribute__((noinline)) cpu_throttle(struct M68KState *ctx, uint32
 }
 static inline void cpu_speed(struct M68KState *ctx)
 {
-    uint32_t ips = frf_cpu_ips;
-    if (likely(ips == 0)) {
-        if (unlikely(thr.ips)) { thr.ips = 0; ctx->THROTTLE = 0; }
+    uint32_t request = __atomic_load_n(&frf_cpu_ips, __ATOMIC_RELAXED);
+    if (likely(!request)) {
+        if (likely(!__atomic_load_n(&ctx->THROTTLE, __ATOMIC_RELAXED))) return;
+        /* A kick can arrive after the Full load. Consume it before
+           re-reading the request so it cannot be lost. */
+        __atomic_exchange_n(&ctx->THROTTLE, 0, __ATOMIC_ACQUIRE);
+    } else if (likely(!(request & FRF_SPEED_PENDING))) {
+        cpu_throttle(ctx, request);
         return;
     }
-    cpu_throttle(ctx, ips);
+    do {
+        request = __atomic_load_n(&frf_cpu_ips, __ATOMIC_ACQUIRE);
+        if (!(request & FRF_SPEED_PENDING)) return;
+        uint32_t ips = request & ~FRF_SPEED_PENDING;
+        if (ips) cpu_throttle(ctx, ips);
+        else {
+            thr.ips = 0;
+            __atomic_store_n(&ctx->THROTTLE, 0, __ATOMIC_RELAXED);
+        }
+    } while (!frf_speed_ack(request)); /* superseded while applying */
 }
 uint32_t emu68_get_loop_ticks(void) { return emu68_loop_ticks; }
 #endif

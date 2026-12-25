@@ -7,6 +7,25 @@
 #define FRF_CPU_SPEED_H
 #include <stdint.h>
 
+/* One atomic snapshot for the menu, disk service and JIT. Only the JIT
+   clears PENDING, after installing the limiter at a unit boundary. */
+#define FRF_SPEED_PENDING 0x80000000u
+extern uint32_t frf_cpu_ips;
+
+static inline void frf_speed_request(uint32_t ips)
+{
+    uint32_t old = __atomic_load_n(&frf_cpu_ips, __ATOMIC_RELAXED);
+    if ((old & ~FRF_SPEED_PENDING) != ips)
+        __atomic_store_n(&frf_cpu_ips, ips | FRF_SPEED_PENDING, __ATOMIC_RELEASE);
+}
+
+static inline int frf_speed_ack(uint32_t request)
+{
+    /* A newer menu selection must stay pending. */
+    return __atomic_compare_exchange_n(&frf_cpu_ips, &request, request & ~FRF_SPEED_PENDING,
+                                0, __ATOMIC_RELEASE, __ATOMIC_RELAXED);
+}
+
 typedef struct {
     uint32_t ips;          /* the speed it was started with, 0 = off      */
     uint64_t t, ins;       /* time and instruction count at the last call */
