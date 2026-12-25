@@ -4,6 +4,7 @@ Newest version at the top. Each section can be copied as it is into the text of 
 
 ## v1.64
 
+- **Display settings stay saved when the Amiga starts straight into an RTG screen** (issue #44, thanks to Munjetta; all models): the saved settings from F11 → Display (scale such as 16:9, size, scanlines, Monitor and the others) and the HDMI volume were only taken over when the first picture of the Amiga's own chipset appeared. If Workbench opens at once on a Picasso96 screen, there is no such picture: the menu showed the defaults again after every restart, and the next Save wrote them over the saved ones. They are now taken over with the first frame.
 - **log.txt shows where a copy over the network waits** (issue #39; all models): while the Amiga moves data over the network, each second now has two more lines. They say how much went out and in, how much had to be sent again, how long the other side took to confirm and to answer, how long the Amiga took to fetch a packet and to send its next one, and how long packets waited for the WLAN chip. Only sizes and times are recorded, not the contents of files. The network itself works as before; this is to find the reason for slow copies to a NAS.
 
 ## v1.63

@@ -5755,12 +5755,18 @@ void aga_video_present(const uint32_t *frame, int native_active, uint32_t vbr, u
         extern void frf_boot_progress_tick(void);
         frf_boot_progress_tick();
     }
-    if (native_active) osd_disp_apply_once();
     (void)vbr;(void)copper;(void)display_lines;(void)had_data;
     (void)x0;(void)x1;(void)y0;(void)y1;
     /* Native output state is not the sandbox state in standalone mode. */
     __atomic_store_n(&frf_osd_native_video_active,0u,__ATOMIC_RELEASE);
     if (!video_ok) return;
+    {   /* v1.64 (issue #44): with the first frame, whatever it shows. It waited
+           for the first picture of the Amiga's own chipset - on an Amiga that
+           starts straight into a Picasso96 screen there is none, so F11 showed
+           the defaults again, and its next Save wrote them over the saved ones */
+        extern int bm_first_start_busy(void);
+        if (!bm_first_start_busy()) osd_disp_apply_once();
+    }
     __atomic_store_n(&osd_amiga_shown, 1, __ATOMIC_RELEASE);
     { uint64_t t; __asm__ volatile("mrs %0, CNTVCT_EL0" : "=r"(t)); __atomic_store_n(&last_present_t, t, __ATOMIC_RELEASE); }
     {   /* Pi4000 log: frames and the longest gap between two, per second */
