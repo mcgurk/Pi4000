@@ -8,6 +8,8 @@
  *
  * Times are ms since boot, with three decimals.
  */
+#define BM_TCPSTAT_TYPES
+#include "bm_tcpstat.h"
 #include <stdint.h>
 #include <string.h>
 #include <support.h>
@@ -226,7 +228,7 @@ static void drain(void)
 
 static void second_line(void)
 {
-    static char l[3000]; char *p;
+    static char l[3800]; char *p;
     uint32_t u = __atomic_exchange_n(&bm_iv_usb_loop_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t c = __atomic_exchange_n(&bm_iv_vcia_gap_us, 0u, __ATOMIC_ACQ_REL);
     uint32_t g = __atomic_exchange_n(&bm_iv_frame_gap_us, 0u, __ATOMIC_ACQ_REL);
@@ -328,6 +330,52 @@ static void second_line(void)
                 p = lstr(p, " ms, davon Datenport "); p = num(p, d[6] / 1000u, 1);
                 p = lstr(p, " ms, Einzelbefehle "); p = num(p, d[0], 1);
                 p = lstr(p, " in "); p = num(p, d[1] / 1000u, 1); p = lstr(p, " ms");
+            }
+        }
+    }
+    {   /* v1.64: the Amiga's TCP connections this second (bm_tcpstat.h, issue
+           #39): who waited for whom, count/ms/longest ms - only while data moves */
+        extern volatile struct bm_tcpstat bm_tcpstat __attribute__((weak));
+        extern volatile uint32_t bm_wlan_queue[2] __attribute__((weak));
+        static uint32_t was[18];
+        if (&bm_tcpstat) {
+            volatile struct bm_tcpstat *s = &bm_tcpstat;
+            uint32_t v[18], d[18], m[11];
+            for (int i = 0; i < 5; i++) { v[i] = s->n[i]; v[5 + i] = s->us[i]; m[i] = __atomic_exchange_n(&s->max[i], 0u, __ATOMIC_ACQ_REL); }
+            for (int i = 0; i < 2; i++) {
+                v[10 + i] = s->pk[i]; v[12 + i] = s->by[i]; v[14 + i] = s->again[i];
+                m[5 + i] = __atomic_exchange_n(&s->win[i], 0u, __ATOMIC_ACQ_REL);
+                m[7 + i] = __atomic_exchange_n(&s->seg[i], 0u, __ATOMIC_ACQ_REL);
+            }
+            v[16] = s->pick_n; v[17] = s->pick_us;
+            m[9] = __atomic_exchange_n(&s->flight, 0u, __ATOMIC_ACQ_REL);
+            m[10] = __atomic_exchange_n(&s->pick_max, 0u, __ATOMIC_ACQ_REL);
+            for (int i = 0; i < 18; i++) { d[i] = v[i] - was[i]; was[i] = v[i]; }
+            static uint32_t q_was;
+            uint32_t q = 0, qm = 0;
+            if (bm_wlan_queue) {
+                uint32_t t = bm_wlan_queue[0]; q = t - q_was; q_was = t;
+                qm = __atomic_exchange_n(&bm_wlan_queue[1], 0u, __ATOMIC_ACQ_REL);
+            }
+            if (d[12] + d[13] >= 65536u) {
+                static const char *const nm[5] = { " Bestaetigung ", ", Antwort ", ", weitere Daten ", "; auf den Amiga ", ", er sendet weiter " };
+                for (int i = 0; i < 2; i++) {
+                    p = lstr(p, i ? ", rein " : "\r\n          Amiga-TCP: raus ");
+                    p = num(p, d[10 + i], 1); p = lstr(p, " Pakete/"); p = num(p, d[12 + i] / 1024u, 1);
+                    p = lstr(p, " KB (wiederholt "); p = num(p, d[14 + i], 1);
+                    p = lstr(p, ", groesstes "); p = num(p, m[7 + i], 1); p = lstr(p, " Bytes)");
+                }
+                p = lstr(p, ", unterwegs bis "); p = num(p, m[9], 1);
+                p = lstr(p, " Bytes, Fenster Gegenstelle "); p = num(p, m[5], 1);
+                p = lstr(p, ", Amiga "); p = num(p, m[6], 1);
+                p = lstr(p, "\r\n          Amiga-TCP wartet (Anzahl/ms/laengstes ms): auf die Gegenstelle");
+                for (int i = 0; i < 5; i++) {
+                    p = lstr(p, nm[i]); p = num(p, d[i], 1); *p++ = '/';
+                    p = num(p, d[5 + i] / 1000u, 1); *p++ = '/'; p = num(p, m[i] / 1000u, 1);
+                }
+                p = lstr(p, "; Abholen durch den Amiga "); p = num(p, d[16], 1); *p++ = '/';
+                p = num(p, d[17] / 1000u, 1); *p++ = '/'; p = num(p, m[10] / 1000u, 1);
+                p = lstr(p, "; WLAN-Schlange "); p = num(p, q / 1000u, 1); p = lstr(p, " ms, laengstes "); p = num(p, qm / 1000u, 1);
             }
         }
     }

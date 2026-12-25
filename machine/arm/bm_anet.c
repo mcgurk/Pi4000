@@ -93,6 +93,33 @@ static void anet_irq(void) { aga_virtual_cia_irq(0x0008u, 1); }   /* PORTS, leve
 void anet_irq(void);
 #endif
 
+/* ---- v1.64: figures for log.txt (bm_tcpstat.h, issue #39) --------------- */
+
+#include "bm_tcpstat.h"
+#ifndef BM_ANET_HOST_TEST
+static uint32_t anet_us(void)
+{
+    uint64_t t, f;
+    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(t));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
+    return f ? (uint32_t)(t / f * 1000000u + t % f * 1000000u / f) : 0;
+}
+#else
+uint32_t anet_us(void);
+#endif
+static uint32_t pick_t;               /* frames lie ready for the Amiga since then */
+static int pick_on;
+static void pick_look(volatile struct bmhd_net *r)
+{
+    if (!pick_on || r->rx_head != r->rx_tail) return;
+    uint32_t d = anet_us() - pick_t;
+    pick_on = 0;
+    if (d >= 1000000u) return;                            /* nobody is listening */
+    bm_tcpstat.pick_n++;
+    bm_tcpstat.pick_us += d;
+    if (d > bm_tcpstat.pick_max) bm_tcpstat.pick_max = d;
+}
+
 /* ---- to the Amiga ------------------------------------------------------ */
 
 static void to_guest(const uint8_t *eth, uint32_t n)
@@ -101,6 +128,10 @@ static void to_guest(const uint8_t *eth, uint32_t n)
     if (!r || n > BMHD_NET_FRAME || n < 14) return;
     uint32_t h = r->rx_head;
     if (h - r->rx_tail >= BMHD_NET_RX) { r->rx_drop++; return; }
+    pick_look(r);
+    uint32_t us = anet_us();
+    ts_frame(eth, n, 1, us);
+    if (!pick_on) { pick_on = 1; pick_t = us; }
     volatile struct bmhd_netslot *s = &r->rx[h % BMHD_NET_RX];
     memcpy((void *)s->d, eth, n);
     s->len = n;
@@ -499,6 +530,7 @@ void bm_anet_attach(volatile struct bmhd_net *r)
     r->rx_head = r->rx_tail = r->tx_head = r->tx_tail = 0;
     r->link = 0;
     r->rx_irq = 0;
+    pick_on = 0;
     __asm__ volatile("dmb ish" ::: "memory");
     r->magic = BMHD_NET_MAGIC;
     ring = r;
@@ -509,6 +541,7 @@ void bm_anet_poll(void)
     volatile struct bmhd_net *r = ring;
     if (!r) return;
     r->link = bm_net_nif() ? 1u : 0u;
+    pick_look(r);
     if (lan_mode != (bm_anet_lan != 0)) {                 /* the F11 setting changed: start afresh */
         lan_mode = bm_anet_lan != 0;
         lan_ip = 0;
@@ -527,6 +560,7 @@ void bm_anet_poll(void)
             memcpy(f, (const void *)s->d, n);
             __asm__ volatile("dmb ish" ::: "memory");
             r->tx_tail = t + 1;
+            ts_frame(f, n, 0, anet_us());
             from_guest(f, n);
         } else r->tx_tail = t + 1;
     }

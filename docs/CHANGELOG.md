@@ -2,6 +2,10 @@
 
 Newest version at the top. Each section can be copied as it is into the text of a release.
 
+## v1.64
+
+- **log.txt shows where a copy over the network waits** (issue #39; all models): while the Amiga moves data over the network, each second now has two more lines. They say how much went out and in, how much had to be sent again, how long the other side took to confirm and to answer, how long the Amiga took to fetch a packet and to send its next one, and how long packets waited for the WLAN chip. Only sizes and times are recorded, not the contents of files. The network itself works as before; this is to find the reason for slow copies to a NAS.
+
 ## v1.63
 
 - **The CD drive CD0 reads again** (issue #43, thanks to VelocityNL for the log; all models): since v1.57 every read from a CD image failed, and `CD0:` said "no disk present" with any image. The place the USB stick `USB0:` got inside the hard disk code has the same number as the CD drive's unit, so the CD's requests went to the stick and were refused. Found with the log, reproduced and fixed on the PC; `tools/tests/usb/run.sh` now reads a CD image with and without a stick mounted.

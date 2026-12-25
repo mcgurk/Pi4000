@@ -1125,6 +1125,8 @@ static void handle_frame(uint8_t *f, uint32_t len)
 
 /* ---- Ethernet out (lwIP) ---- */
 
+volatile uint32_t bm_wlan_queue[2];   /* v1.64, for log.txt: us with frames waiting for the chip, the longest */
+static uint64_t txq_t;                /* since when some wait */
 #define TXQ 64          /* more than one connection's window (16 packets, lwipopts.h): with 16 a
                            download filled it and the answers of all others, pings too, were lost */
 static uint8_t txq_buf[TXQ][1536];
@@ -1138,12 +1140,14 @@ int bm_wlan_tx(const uint8_t *eth, uint32_t len)
     uint32_t k = txq_wr % TXQ;
     memcpy(txq_buf[k], eth, len);
     txq_len[k] = (uint16_t)len;
+    if (txq_rd == txq_wr) txq_t = us_now();
     txq_wr++;
     return 0;
 }
 
 static void tx_drain(void)
 {
+    int had = txq_rd != txq_wr;
     while (txq_rd != txq_wr && credit()) {
         uint32_t k = txq_rd % TXQ;
         uint32_t n = txq_len[k];
@@ -1153,6 +1157,11 @@ static void tx_drain(void)
         memcpy(p + 16, txq_buf[k], n);
         send_frame(2, p, 16 + n);
         txq_rd++;
+    }
+    if (had && txq_rd == txq_wr) {
+        uint32_t us = (uint32_t)(us_now() - txq_t);
+        bm_wlan_queue[0] += us;
+        if (us > bm_wlan_queue[1]) bm_wlan_queue[1] = us;
     }
 }
 

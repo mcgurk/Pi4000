@@ -97,6 +97,7 @@ static err_t wlan_out(struct netif *nf, struct pbuf *p, const ip4_addr_t *a)
 
 static uint32_t n_irq;                         /* v1.62: interrupts asked of the chipset */
 void anet_irq(void) { n_irq++; }
+uint32_t anet_us(void) { static uint32_t t; return t += 50; }
 
 static uint32_t g32(const uint8_t *p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 static uint16_t g16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
