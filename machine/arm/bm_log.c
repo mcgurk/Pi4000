@@ -19,6 +19,7 @@
 #include <tlsf.h>
 #include "bm_fat.h"
 #include "bm_version.h"
+#include "cd32.h"
 #include "aga_glue.h"
 #define BMHD_LOG_UNITS 17  /* bm_hd.c: BMHD_UNITS + the USB stick */
 
@@ -599,6 +600,9 @@ void bm_log_service(void)
     if (t >= next_sec) {
         next_sec += hz;
         drain();
+#ifdef FRF_VIRTUAL_AGA
+        if (cd32_trace) cd32_log(put);
+#endif
         second_line();
         jit_lines();
     }

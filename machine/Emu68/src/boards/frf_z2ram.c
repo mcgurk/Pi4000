@@ -51,15 +51,16 @@ static void * __attribute__((used, section(".boards.z2"))) z2_board_ref = &z2_bo
    the Pi's addresses from 16 MB on, goes out of its sight. A Kickstart 3.x
    looks for memory there by itself, as on a real A4000 (motherboard and CPU
    slot), whatever the device tree says. The kernel uses other addresses. */
-void bm_z2ram_alone(void)
+void bm_hide_fast_ram(int console)
 {
-    if (!bm_z2ram_phys) return;
+    if (!console && !bm_z2ram_phys) return;
     for (int i = 0; i < 64 && sys_memory[i].mb_Size; i++) {
         uint64_t a = sys_memory[i].mb_Base, e = a + sys_memory[i].mb_Size;
         if (e > 0xf2000000u) e = 0xf2000000u;
         if (a >= 0x01000000u && a < e) mmu_unmap(a, e - a);
     }
     __asm__ volatile("dsb ishst; tlbi vmalle1is; dsb ish; isb" ::: "memory");
+    if (console) return;
     kprintf("[BOARD] the Zorro II card is the only Fast RAM\n");
 }
 

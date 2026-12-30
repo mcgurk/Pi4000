@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: MIT */
+#include "cd32.h"
+
+int cd32_enabled, cd32_trace;
+uint32_t cd32_fault_pc;
+static struct akiko chip;
+
+/* Core 0 produces. Keep the start of boot and the most recent 64 events.
+ * Core 2 snapshots under a nonblocking lock and formats after releasing it. */
+struct event {
+    const char *kind;
+    uint32_t pc, addr, size, value;
+};
+static struct event events[192];
+static uint64_t count;
+static unsigned char busy;
+
+void cd32_event(const char *kind, uint32_t pc, uint32_t addr, unsigned size, uint32_t value)
+{
+    if (!cd32_trace || __atomic_test_and_set(&busy, __ATOMIC_ACQUIRE)) return;
+    unsigned slot = count < 128 ? count : 128 + (count & 63);
+    events[slot] = (struct event){kind, pc, addr, size, value};
+    ++count;
+    __atomic_clear(&busy, __ATOMIC_RELEASE);
+}
+
+static void field(char *p, uint32_t v)
+{
+    for (int i = 7; i >= 0; --i, v >>= 4) p[i] = "0123456789ABCDEF"[v & 15];
+}
+
+void cd32_log(void (*put)(const char *))
+{
+    static uint64_t seen;
+    static unsigned batches;
+    static struct event copy[192];
+    if (!cd32_trace || batches >= 120 || __atomic_test_and_set(&busy, __ATOMIC_ACQUIRE)) return;
+    uint64_t end = count, first = seen;
+    unsigned n = 0;
+    while (seen < end) {
+        if (seen >= 128 && end - seen > 64) seen = end - 64;
+        copy[n++] = events[seen < 128 ? seen : 128 + (seen & 63)];
+        ++seen;
+    }
+    __atomic_clear(&busy, __ATOMIC_RELEASE);
+    if (!n) return;
+    ++batches;
+    if (end - first > n) put("CD32: trace gap\r\n");
+    for (unsigned i = 0; i < n; i++) {
+        struct event *e = &copy[i];
+        char line[] = " pc=00000000 addr=00000000 bytes=00000000 value=00000000\r\n";
+        field(line+4, e->pc);
+        field(line+18, e->addr);
+        field(line+33, e->size);
+        field(line+48, e->value);
+        put("CD32 "); put(e->kind); put(line);
+    }
+    if (batches == 120) put("CD32: trace limit\r\n");
+}
+
+void cd32_reset(void)
+{
+    akiko_reset(&chip);
+    cd32_event("reset", 0, 0, 0, 0);
+}
+
+uint32_t cd32_io(uint32_t addr, unsigned size, int write, uint32_t value)
+{
+    int known = akiko_access(&chip, addr, size, write, &value);
+    if (cd32_trace)
+        cd32_event(write ? (known ? "W" : "W?") : (known ? "R" : "R?"),
+                   cd32_fault_pc, addr, size, value);
+    return value;
+}

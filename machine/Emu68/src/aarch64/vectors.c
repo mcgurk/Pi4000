@@ -8,6 +8,9 @@
 */
 
 #include <stdint.h>
+#ifdef FRF_VIRTUAL_AGA
+#include "cd32.h"
+#endif
 #ifdef AGA_PISTORM
 #include "aga_glue.h"
 #ifdef FRF_SNAP_DEV_CAPTURE
@@ -637,6 +640,8 @@ static void frf_vcia_overlay_recalc_locked(void)
     uint32_t next = (effective & 1u) ? 1u : 0u;
     if (next == overlay) return;
     overlay = next;
+    if (cd32_enabled && cd32_trace)
+        cd32_event("overlay", 0, 0, 0, next);
     if (next) {
         extern void aga_machine_code_overlay(int rom_on);
         aga_machine_code_overlay(1);
@@ -683,6 +688,7 @@ static void frf_vcia_overlay_recalc_locked(void)
  * reloads Kickstart's initial SSP/PC after ROM overlay is restored. */
 void frf_vcia_guest_soft_reset_hardware(void)
 {
+    if (cd32_enabled) cd32_reset();
     frf_vcia_lock();
     frf_ciaa=(struct frf_vcia){ .pra=0x00, .prb=0xff,
         .ta=0xffff, .tb=0xffff, .la=0xffff, .lb=0xffff,
@@ -1289,6 +1295,13 @@ int SYSWriteValToAddr(uint64_t value, uint64_t value2, int size, uint64_t far)
     if (aga_chip_write(far, size, value, value2)) return 1;  /* no-MMU: chip RAM to chip_va (sandbox, or $5C0N test) */
     {   AGA_TRAP_GUARD();               /* from here on the 68k's v19-v26 are safe (top of file) */
 #ifdef FRF_VIRTUAL_AGA
+    if (cd32_enabled) {
+        /* Bypass the Pi4000 guest control ports while retaining AGA registers. */
+        if (far >= 0xdff1e8 && far < 0xdff1fc && aga_enabled)
+            return aga_trap_write(far, size, value, value2);
+        if (cd32_bank(far)) { cd32_io(far, size, 1, value); return 1; }
+        if ((far >= 0xdc0000 && far < 0xdf0000) || (far >= 0xe80000 && far < 0xf80000)) return 1;
+    }
     if (frf_vcia_write(far, size, value)) return 1;
     if ((far & 0xffffffffu) == RAMSEY_CONTROL && size == 1) { ramsey_control = (uint8_t)value; return 1; }
     if ((far & 0xffffffffu) >= 0xDC0000 && (far & 0xffffffffu) < 0xDD0000) {   /* Pi4000: the A4000 clock */
@@ -1621,6 +1634,15 @@ int SYSReadValFromAddr(uint64_t *value, uint64_t *value2, int size, uint64_t far
     if (aga_chip_read(far, size, value, value2)) return 1;   /* no-MMU: chip RAM from chip_va (sandbox, or $5C0N test) */
     {   AGA_TRAP_GUARD();               /* from here on the 68k's v19-v26 are safe (top of file) */
 #ifdef FRF_VIRTUAL_AGA
+    if (cd32_enabled) {
+        if (far >= 0xdff1e8 && far < 0xdff1fc && aga_enabled)
+            return aga_trap_read(far, size, value, value2);
+        if (cd32_bank(far)) { *value = cd32_io(far, size, 0, 0); return 1; }
+        if ((far >= 0xdc0000 && far < 0xdf0000) || (far >= 0xe80000 && far < 0xf80000)) {
+            *value = UINT32_MAX;
+            return 1;
+        }
+    }
     if (frf_vcia_read(far, size, value)) return 1;
     if (far == RAMSEY_CONTROL && size == 1) { *value = ramsey_control; return 1; }
     if (far == RAMSEY_VERSION && size == 1) { *value = 0x0F; return 1; }   /* revision 7, as in the A4000 */
@@ -3653,6 +3675,13 @@ void SYSHandler(uint32_t vector, uint64_t *ctx)
     if ((vector & 0x1ff) == 0x00 && (esr & 0xf8000000) == 0x90000000)
     {
         int writeFault = (esr & (1 << 6)) != 0;
+#ifdef FRF_VIRTUAL_AGA
+        if (cd32_bank(far & 0xffffffu) && cd32_enabled && cd32_trace) {
+            cd32_fault_pc = SYSGetValueFromReg(REG_PC, ctx);
+            if ((uint32_t)far >= 0x1000000)
+                cd32_event("tagged Akiko fault", cd32_fault_pc, far, 0, esr);
+        }
+#endif
 
 #if defined(AGA_PISTORM) && (defined(AGA_DIAG) || defined(AGA_PROBES))
         /* diag and test builds only - two clock reads per abort aren't free:
@@ -3815,6 +3844,10 @@ void SYSHandler(uint32_t vector, uint64_t *ctx)
 
     if (!handled)
     {
+#ifdef FRF_VIRTUAL_AGA
+        if (cd32_trace && !cpu_id)
+            cd32_event("exception ESR", SYSGetValueFromReg(REG_PC, ctx), far, 0, esr);
+#endif
         kprintf("[JIT:SYS] Exception with vector %04x on CPU%d. ELR=%p, SPSR=%08x, ESR=%p, FAR=%p\n", vector, cpu_id, elr, spsr, esr, far);
         kprintf("[JIT:SYS] Failed instruction: %08x\n", LE32(*(uint32_t*)elr));
         uint32_t *ptr = (uint32_t *)elr;

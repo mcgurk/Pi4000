@@ -7,6 +7,7 @@
  */
 #include "bm_chip_speed.h"
 #include "bm_cfg.h"
+#include "cd32.h"
 #include "frf_cpu_speed.h"
 #include "bm_sd.h"
 #include "bm_fat.h"
@@ -1067,6 +1068,62 @@ static void card_load(void)
     kprintf("[BM-CFG] %d ROM(s) on the card\n", nrom);
 }
 
+/* Keep console dumps out of the ordinary Kickstart scanner. */
+static uint32_t console_half(const char *path, uint8_t *out, uint32_t base)
+{
+    bm_file_t f;
+    if (bm_fat_find(path, &f) || f.is_dir || f.size != CD32_HALF ||
+        bm_fat_read(&f, out, CD32_HALF) != CD32_HALF) {
+        cd32_event(path, 0, base, 0, 0);
+        return 0;
+    }
+    uint32_t crc = cd32_crc(out, CD32_HALF);
+    cd32_event(path, 0, base, CD32_HALF, crc);
+    return crc;
+}
+
+static void console_boot(int (*validate)(uint32_t, uint32_t, uint32_t))
+{
+    char v[32];
+    if (!sd_ok || !ini_text) return;
+    kv_get(ini_text, "machine", v, sizeof v);
+    if (!ieq(v, "cd32")) return;
+    kv_get(ini_text, "cd32_trace", v, sizeof v);
+    cd32_trace = ieq(v, "on");
+    if (cd32_trace) {
+        extern volatile int bm_log_want;
+        bm_log_want = 1;
+    }
+    uint8_t *pair = bm_alloc(2 * CD32_HALF);
+    if (pair) {
+        uint32_t ext = console_half("amiga/rom/cd32/ext.rom", pair, CD32_EXT);
+        uint32_t kick = console_half("amiga/rom/cd32/kick.rom", pair + CD32_HALF, CD32_KICK);
+        if (ext && kick) {
+            uint32_t pc = cd32_be32(pair + CD32_HALF + 4);
+            if (validate(ext, kick, pc)) {
+                kv_get(ini_text, "cd32_video", v, sizeof v);
+                msys = (msys_t){ .kick = -3, .ntsc = ieq(v, "ntsc"), .chip_kb = 2048 };
+                bm_boot_rom = rom_buf = pair;
+                bm_boot_rom_size = 2 * CD32_HALF;
+                scopy(boot_rom_desc, "CD32 40.60", sizeof boot_rom_desc);
+                for (int i = 0; i < NCPUSPEED; i++)
+                    if (ieq(cpu_speeds[i].key, "020-14")) cpu_speed_apply(i);
+                bm_chip_state = 0; /* shared Chip RAM timing */
+                bm_pad_cd32 = 1;
+                real_flp = real_flp_boot = -1;
+                fakeid = 0;
+                cd32_enabled = 1;
+                cd32_reset();
+                cd32_event(msys.ntsc ? "NTSC" : "PAL", pc, 0, 4, cd32_be32(pair + CD32_HALF));
+                return;
+            }
+        }
+        bm_free(pair);
+    }
+    cd32_event("ROM rejected, normal boot", 0, 0, 0, 0);
+    kprintf("[CD32] ROM pair missing or invalid, normal boot\n");
+}
+
 void bm_cfg_boot(void)
 {
     /* the built-in models are always there */
@@ -1137,6 +1194,7 @@ void bm_cfg_boot(void)
     if (cur_cfg < 0) cur_cfg = 0;
     sel_cfg = cur_cfg;
     sys_from_text(&msys, cfgs[cur_cfg].text);
+    console_boot(cd32_valid);
     msys_boot = msys;
     if (sd_ok && sync_hdmi(msys.ntsc)) {
         kprintf("[BM-CFG] HDMI refresh changed for %s - restarting\n", msys.ntsc ? "NTSC" : "PAL");
@@ -1150,13 +1208,14 @@ void bm_cfg_boot(void)
     /* Pi4000: the most there is, always - a 128 MB Zorro III board, and
        Emu68 adds the Pi's spare memory on top. v1.91: or 8 MB of Zorro II
        alone, for programs that only know 24-bit addresses. */
-    if (!msys.z2_mb) msys.z3_mb = msys_boot.z3_mb = 128;
+    if (!cd32_enabled && !msys.z2_mb) msys.z3_mb = msys_boot.z3_mb = 128;
     bm_boot_z3_mb = (uint32_t)msys.z3_mb;             /* 0 with the Zorro II card */
     bm_boot_z2_mb = (uint32_t)msys.z2_mb;
     bm_boot_fakeid = (uint32_t)fakeid;
     if (fakeid) kprintf("[BM-CFG] compatibility: UAE\n");
 
     frf_boot_progress(15);
+    if (cd32_enabled) { frf_boot_progress(20); return; }
     int eff = kick_effective(msys.kick, cfgs[cur_cfg].text);
     {   /* v1.33: why this Kickstart - the setting, the choice, the ROMs seen */
         char kv[96];
@@ -1945,6 +2004,7 @@ void bm_cfg_boot_late(void)
         extern int aga_disk_ndrives;
         int n = kv_int(cfgs[cur_cfg].text, "nr_floppies", 4);
         nfloppy = nfloppy_boot = n < 1 ? 1 : n > 4 ? 4 : n;
+        if (cd32_enabled) nfloppy = nfloppy_boot = 0;
         aga_disk_ndrives = nfloppy;
     }
     bm_osd_turbo_set(floppy_turbo);                       /* Pi4000: floppy turbo from bm-amiga.ini */
@@ -1953,6 +2013,7 @@ void bm_cfg_boot_late(void)
     bm_osd_afilter_set(afilter);
     bm_osd_floppyvol_step(0);
     bm_osd_cdmusic_step(0);
+    if (cd32_enabled) { frf_boot_progress(39); return; }
     if (!sd_ok) return;
     flp_more();
     flp_buf = bm_alloc(1802240u);
@@ -2516,6 +2577,10 @@ void bm_osd_restart(void)
 
 int bm_osd_save_restart(const int disp[BMD_N])
 {
+#ifdef FRF_VIRTUAL_AGA
+    /* The console has no .uae of its own. Never save it over A4000.uae. */
+    if (cd32_enabled) return -1;
+#endif
     if (!sd_ok || sel_cfg < 0) return -1;
     cfg_t *c = &cfgs[sel_cfg];
     sys_to_text(&msys, c);
