@@ -56,6 +56,16 @@ for src in tests/*.c; do
             sed '/^#include <support.h>/d; /^#include <tlsf.h>/d; /^#include "libdeflate.h"/d' machine/arm/bm_shot.c > "$T/bm_shot_host.c"
             extra="-I$T" ;;
         test_v167_floppysnd) extra="-DFRF_VIRTUAL_AGA=1 machine/core/src/disk.c" ;;
+        test_cd32_maps)
+            start=machine/Emu68/src/aarch64/start.c
+            { sed -n "/frf_rom_src = bm_boot_rom/,/if (frf_rom_size == 262144)/{ /mmu_map(0xf80000/p; }" "$start"
+              sed -n "/else if (frf_rom_size == 1048576)/,/^        }$/p" "$start" | tail -n +2
+              sed -n '/mmu_map(0x00f80000u, 0x000000u,/,/MMU_READ_ONLY/p' "$start"
+            } > "$T/cd32_maps_host.h"
+            extra="-DFRF_VIRTUAL_AGA -I$T" ;;
+        test_cd32_profile)
+            sed 's/__asm__ volatile(/ASMSTUB(/g' machine/arm/bm_cfg.c > "$T/bm_cfg_host.c"
+            extra="-DBM_CFG_HOST_TEST -DBM_FAT_HOST_TEST -DASMSTUB(...)=((void)0) -Itools/tests/stub -I$T -ffunction-sections -fdata-sections -Wl,--gc-sections machine/arm/cd32.c" ;;
         test_v168_cd32pad|test_v170_padset)                                     # with the real button mapping of bm_cfg.c
             sed 's/__asm__ volatile(/ASMSTUB(/g' machine/arm/bm_cfg.c > "$T/bm_cfg_host.c"
             extra="-DBM_CFG_HOST_TEST -DBM_FAT_HOST_TEST -DASMSTUB(...)=((void)0) -Itools/tests/stub -ffunction-sections -fdata-sections -Wl,--gc-sections $T/bm_cfg_host.c" ;;
@@ -100,7 +110,7 @@ for src in tests/*.c; do
             sed 's/__asm__ volatile(/ASMSTUB(/' machine/arm/bm_anet.c > "$T/bm_anet_host.c"
             sed -n '/^static int net_booted;/,/^}/p' machine/arm/bm_net.c > "$T/undecided.h"
             extra="-DBM_ANET_HOST_TEST -DASMSTUB(...)=((void)0) -Itools/tests/net -Imachine/arm -I$T" ;;
-        test_rc13_drive_id) extra="-DFRF_VIRTUAL_AGA=1 machine/core/src/disk.c" ;;
+        test_cd32_drives|test_rc13_drive_id) extra="-DFRF_VIRTUAL_AGA=1 machine/core/src/disk.c" ;;
     esac
     # shellcheck disable=SC2086
     if gcc -std=gnu11 -O1 -w $INC "$src" $extra -o "$T/t" -lm > "$T/out" 2>&1; then
