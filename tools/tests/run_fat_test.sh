@@ -16,6 +16,8 @@ else
   mkfs.fat -F 32 -S 512 -s 8 --offset 2048 "$IMG" >/dev/null
 fi
 "$T/t" "$IMG"
+gcc -O1 -g -DBM_FAT_HOST_TEST -ffunction-sections -fdata-sections -Wl,--gc-sections -o "$T/cd32dir" smb/cd32_dir.c sd_file.c ../../machine/arm/bm_fat.c
+"$T/cd32dir" "$IMG"
 set +o pipefail
 if [[ "${1:-fat32}" == exfat ]]; then
   dd if="$IMG" of="$T/p.img" bs=1M skip=1 status=none; fsck.exfat -n "$T/p.img"
