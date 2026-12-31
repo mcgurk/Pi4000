@@ -64,7 +64,7 @@ int main(void)
     free(rom_buf);
     cd32_fault_pc = 0xf80100;
     assert(cd32_io(AKIKO_BASE,4,0,0) == 0xc0cacafe);
-    for (unsigned i = 0; i < 500; ++i) cd32_io(AKIKO_BASE+4,4,1,i);
+    for (unsigned i = 0; i < 500; ++i) cd32_io(AKIKO_BASE+44,4,1,i);
     cd32_log(capture);
     assert(strstr(logtext,"pc=00F80100 addr=00B80000 bytes=00000004 value=C0CACAFE"));
     assert(strstr(logtext,"trace gap") && strstr(logtext,"W?") && strstr(logtext,"value=000001F3"));

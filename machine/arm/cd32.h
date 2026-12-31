@@ -57,3 +57,5 @@ static inline uint64_t cd32_us(void)
     return t / hz * 1000000 + (t % hz) * 1000000 / hz;
 }
 #endif
+void cd32_controller_reset(void);
+uint32_t cd32_controller_io(unsigned reg, unsigned n, int write, uint32_t v);

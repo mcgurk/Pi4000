@@ -5,7 +5,7 @@ int cd32_enabled, cd32_trace;
 uint32_t cd32_fault_pc;
 static struct akiko chip;
 
-/* Core 0 produces. Keep the start of boot and the most recent 64 events.
+/* Guest, storage and chipset cores produce. Keep the start of boot and the most recent 64 events.
  * Core 2 snapshots under a nonblocking lock and formats after releasing it. */
 struct event {
     const char *kind;
@@ -63,6 +63,7 @@ void cd32_reset(void)
     akiko_reset(&chip);
 #ifdef FRF_VIRTUAL_AGA
     cd32_nv_reset();
+    cd32_controller_reset();
 #endif
     cd32_event("reset", 0, 0, 0, 0);
 }
@@ -71,6 +72,9 @@ uint32_t cd32_io(uint32_t addr, unsigned size, int write, uint32_t value)
 {
 #ifdef FRF_VIRTUAL_AGA
     unsigned reg = addr & 63;
+    if (addr - AKIKO_BASE < 0x8000 && reg >= 4 && reg <= 40 &&
+        (size == 1 || size == 2 || size == 4) && (reg & 3) + size <= 4)
+        return cd32_controller_io(reg, size, write, value);
     if (addr - AKIKO_BASE < 0x8000 && reg >= 48 && reg < 52 &&
         (size == 1 || size == 2 || size == 4) && reg + size <= 52)
         return cd32_nv_io(reg-48, size, write, value, cd32_us());

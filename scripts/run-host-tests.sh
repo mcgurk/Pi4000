@@ -56,6 +56,9 @@ for src in tests/*.c; do
             sed '/^#include <support.h>/d; /^#include <tlsf.h>/d; /^#include "libdeflate.h"/d' machine/arm/bm_shot.c > "$T/bm_shot_host.c"
             extra="-I$T" ;;
         test_v167_floppysnd) extra="-DFRF_VIRTUAL_AGA=1 machine/core/src/disk.c" ;;
+        test_cd32_irq)
+            sed -n '/^static struct cd32_drive console_drive;/,/^void aga_virtual_cia_irq(/p; /^void aga_virtual_cia_irq(/,/^}/ { /^void aga_virtual_cia_irq(/d; /__asm__/d; p; }' machine/arm/aga_glue.c > "$T/cd32_ports_host.h"
+            extra="-I$T $CORE_NO_CUSTOM" ;;
         test_cd32_maps)
             start=machine/Emu68/src/aarch64/start.c
             { sed -n "/frf_rom_src = bm_boot_rom/,/if (frf_rom_size == 262144)/{ /mmu_map(0xf80000/p; }" "$start"
