@@ -1647,6 +1647,12 @@ int bm_osd_cd_get(void)
 }
 void bm_osd_cd_text(char *buf, int n)
 {
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MENU_TEST)
+    if (cd32_enabled && __atomic_load_n(&cd32_mount_error,__ATOMIC_ACQUIRE)) {
+        scopy(buf,lang_en ? "CD read error" : "CD-Lesefehler",n);
+        return;
+    }
+#endif
     if (!cd_want[0]) { scopy(buf, lang_en ? "Empty" : "Leer", n); return; }
     const char *b = cd_want + (cd32_enabled ? sizeof(CD32_DIR) : sizeof("amiga/iso"));
     if ((int)strlen(b) >= n) for (const char *p = b; *p; p++) if (*p == '/') b = p + 1;
@@ -1658,7 +1664,13 @@ int bm_osd_cd_set(int i)
     if (!sd_ok || i < 0 || i > ncdc) return -1;
     char p[PATH_N] = "";
     if (i > 0) { scopy(p, cd32_enabled ? CD32_DIR "/" : "amiga/iso/", sizeof p); sappend(p, cdc[i - 1].name, sizeof p); }
-    if (ieq(p, cd_want)) return 0;
+    if (ieq(p, cd_want)) {
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MENU_TEST)
+        if (cd32_enabled && __atomic_load_n(&cd32_mount_error,__ATOMIC_ACQUIRE))
+            return cd32_media_select(p);
+#endif
+        return 0;
+    }
 #if defined(FRF_VIRTUAL_AGA) || defined(CD32_MENU_TEST)
     if (cd32_enabled) {
         if (cd32_media_select(p)) return -1;

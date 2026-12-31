@@ -51,6 +51,7 @@ uint32_t cd32_io(uint32_t addr, unsigned size, int write, uint32_t value);
 void cd32_event(const char *kind, uint32_t pc, uint32_t addr, unsigned size, uint32_t value);
 void cd32_log(void (*put)(const char *));
 
+extern unsigned cd32_mount_error;
 int cd32_media_select(const char *path);
 void cd32_media_load(void);
 void cd32_media_service(void);

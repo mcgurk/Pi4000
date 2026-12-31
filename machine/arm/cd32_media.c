@@ -8,6 +8,7 @@
 struct cd32_media cd32_disc;
 static char selected[256];
 static unsigned selection;
+unsigned cd32_mount_error;
 static uint64_t active;
 static int failed;
 
@@ -23,6 +24,7 @@ int cd32_media_select(const char *path)
 static void mount_cd(const char *path, struct cd32_toc *toc)
 {
     unsigned stride=cd32_open(path,toc);
+    __atomic_store_n(&cd32_mount_error,!stride && *path,__ATOMIC_RELEASE);
     cd32_event(stride ? "CD mounted" : *path ? "CD invalid" : "CD empty",
                0,toc->tracks,stride,toc->sectors);
 }

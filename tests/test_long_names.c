@@ -3,6 +3,7 @@
 #define CD32_MENU_TEST
 #include "bm_cfg_host.c"
 int cd32_enabled;
+unsigned cd32_mount_error;
 #include <assert.h>
 #include <stdio.h>
 static struct { const char *dir, *name; uint32_t size; int isdir; } c[40]; static int nc, many;
@@ -88,6 +89,10 @@ int main(void)
     char shown[64];
     bm_osd_cd_text(shown,sizeof shown);
     assert(!strcmp(shown,"Mixed/album.cue"));
+    cd32_mount_error=1;
+    bm_osd_cd_text(shown,sizeof shown);
+    assert(strstr(shown,"CD"));
+    cd32_mount_error=0;
     assert(!strstr(cfgtext,"album.cue") && strstr(cfgtext,cd_now));
     assert(bm_osd_cd_set(0)==0 && !*akiko_path && bm_osd_cd_get()==0);
     cd32_enabled=0;
