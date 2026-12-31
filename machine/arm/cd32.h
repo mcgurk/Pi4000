@@ -46,6 +46,7 @@ static inline unsigned cd32_cia_overlay(int console, int reset, unsigned pa0)
 extern unsigned cd32_audio_muted;
 extern int cd32_enabled, cd32_trace;
 extern uint32_t cd32_fault_pc;
+int cd32_trace_init(void);
 void cd32_reset(void);
 uint32_t cd32_io(uint32_t addr, unsigned size, int write, uint32_t value);
 void cd32_event(const char *kind, uint32_t pc, uint32_t addr, unsigned size, uint32_t value);

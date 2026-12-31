@@ -38,11 +38,12 @@ int main(int argc,char **argv)
     assert(!cd32_prepare_dir());
     assert(listed("amiga","CD32") && listed("amiga","hdd"));
     assert(!bm_fat_rename("amiga/CD32","amiga","cd"));
-    assert(!bm_fat_create("amiga/cd","AudioTest",1,&f));
-    assert(!bm_fat_create("amiga/cd/AudioTest","disc.cue",0,&f));
+    assert(!cd32_prepare_dir() && !bm_fat_find("amiga/cd",&f));
+    assert(!bm_fat_create("amiga/CD32","AudioTest",1,&f));
+    assert(!bm_fat_create("amiga/CD32/AudioTest","disc.cue",0,&f));
     assert(!bm_fat_write_at(&f,0,"cue",3));
     assert(!cd32_prepare_dir() && !cd32_prepare_dir());
-    assert(bm_fat_find("amiga/cd",&f));
+    assert(!bm_fat_find("amiga/cd",&f));
     assert(listed("amiga","CD32") && listed("amiga/CD32","AudioTest"));
     assert(listed("amiga/CD32/AudioTest","disc.cue"));
     uint8_t w[256]; char path[256]; int root;
@@ -50,12 +51,11 @@ int main(int argc,char **argv)
     assert(!root && !strcmp(path,"amiga/CD32/AudioTest/disc.cue"));
     char data[3];
     assert(!bm_fat_find(path,&f) && bm_fat_read(&f,data,3)==3 && !memcmp(data,"cue",3));
-    assert(!bm_fat_create("amiga","cd",1,&f) && !cd32_prepare_dir());
     assert(!bm_fat_find("amiga/cd",&f) && !bm_fat_find(path,&f));
     assert(!listed("amiga","cd"));
     assert(name_in(w,u16_out(w,"cd"),path,sizeof path,&root)==-2);
     assert(name_in(w,u16_out(w,"CD32extra"),path,sizeof path,&root)==-2);
     assert(name_in(w,u16_out(w,"CD32/../dat"),path,sizeof path,&root)<0);
     fclose(sd_img);
-    puts("CD32 migration and SMB QUERY_DIRECTORY OK");
+    puts("CD32 folder isolation and SMB QUERY_DIRECTORY OK");
 }

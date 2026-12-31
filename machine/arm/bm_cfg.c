@@ -926,7 +926,6 @@ static void card_load(void)
 {
     sd_ok = 1;
     sys_migrate();
-    if (cd32_prepare_dir()) kprintf("[BM-CFG] cannot prepare " CD32_DIR "\n");
     {   /* v1.42: the CD images' folder, on cards made before it */
         bm_file_t d;
         if (bm_fat_find("amiga/iso", &d) && !bm_fat_find("amiga", &d) && d.is_dir &&
@@ -1091,7 +1090,7 @@ static void console_boot(int (*validate)(uint32_t, uint32_t, uint32_t))
     kv_get(ini_text, "machine", v, sizeof v);
     if (!ieq(v, "cd32")) return;
     kv_get(ini_text, "cd32_trace", v, sizeof v);
-    cd32_trace = ieq(v, "on");
+    cd32_trace = ieq(v, "on") && cd32_trace_init();
     if (cd32_trace) {
         extern volatile int bm_log_want;
         bm_log_want = 1;
@@ -1115,6 +1114,7 @@ static void console_boot(int (*validate)(uint32_t, uint32_t, uint32_t))
                 real_flp = real_flp_boot = -1;
                 fakeid = 0;
 #ifdef FRF_VIRTUAL_AGA
+                if (cd32_prepare_dir()) kprintf("[BM-CFG] cannot prepare " CD32_DIR "\n");
                 cd32_nv_load();
                 cd32_media_load();
 #endif

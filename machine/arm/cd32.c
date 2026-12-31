@@ -11,7 +11,26 @@ struct event {
     const char *kind;
     uint32_t pc, addr, size, value;
 };
-static struct event events[1152];
+/* Boot-time allocation, retained until power-off. */
+#ifdef BM_CFG_HOST_TEST
+#include <stdlib.h>
+#else
+#include <tlsf.h>
+extern void *tlsf;
+#endif
+enum { TRACE_CAP = 128 + 1024 };
+static struct event *events;
+
+int cd32_trace_init(void)
+{
+    if (events) return 1;
+#ifdef BM_CFG_HOST_TEST
+    events = malloc(2 * TRACE_CAP * sizeof *events);
+#else
+    events = tlsf_malloc(tlsf, 2 * TRACE_CAP * sizeof *events);
+#endif
+    return events != 0;
+}
 static uint64_t count;
 static unsigned char busy;
 
@@ -33,8 +52,8 @@ void cd32_log(void (*put)(const char *))
 {
     static uint64_t seen;
     static unsigned batches;
-    static struct event copy[1152];
     if (!cd32_trace || batches >= 120 || __atomic_test_and_set(&busy, __ATOMIC_ACQUIRE)) return;
+    struct event *copy = events + TRACE_CAP;
     uint64_t end = count, first = seen;
     unsigned n = 0;
     while (seen < end) {
