@@ -9,6 +9,12 @@ void cd32_event(const char *k,uint32_t p,uint32_t a,unsigned n,uint32_t v)
 
 static const char *desc;
 static int missing, fail;
+static uint8_t wave[5120];
+static unsigned wav_size;
+static void le32(uint8_t *p, unsigned v)
+{
+    for (unsigned i=0;i<4;i++) p[i]=v>>(8*i);
+}
 int bm_fat_find(const char *p,bm_file_t *f)
 {
     memset(f,0,sizeof *f);
@@ -17,6 +23,8 @@ int bm_fat_find(const char *p,bm_file_t *f)
         if (!desc) return -1;
         f->size=strlen(desc);
     } else if (!strcmp(p,"amiga/CD32/game one.bin")) f->size=2352*300;
+    else if (!strcmp(p,"amiga/CD32/stars.bin")) { f->size=557060064; f->clus=8000; }
+    else if (!strcmp(p,"amiga/CD32/sound.wav")) { f->size=wav_size; f->clus=5000; }
     else if (!strcmp(p,"amiga/CD32/music.bin")) { f->size=2352*75; f->clus=3000; }
     else if (!strcmp(p,"amiga/CD32/disc.iso")) f->size=2048*200;
     else return -1;
@@ -36,6 +44,18 @@ int bm_fat_runs(const bm_file_t *f,uint32_t *start,uint32_t *count,int max)
 int bm_sd_read(uint32_t lba,uint32_t n,void *b)
 {
     if (fail) return -1;
+    if (lba>=8000) {
+        for (unsigned i=0;i<n*512;i++) {
+            unsigned off=(lba-8000)*512+i;
+            ((uint8_t*)b)[i]=off<11874*2048 ? 0x11 : 0x33;
+        }
+        return 0;
+    }
+    if (lba>=5000) {
+        assert(lba-5000+n<=sizeof wave/512);
+        memcpy(b,wave+(lba-5000)*512,n*512);
+        return 0;
+    }
     unsigned ss=lba>=1000 ? 2352 : 2048;
     unsigned base=lba>=3000 ? 3000 : lba>=1000 ? 1000 : 0;
     for (unsigned i=0;i<n*512;i++) {
@@ -171,6 +191,49 @@ static void mixed(void)
     assert(!cd32_media_select("")); cd32_media_service();
     line(); assert(d.reply[1]==0 && !d.media->toc.sectors); drain(3);
 }
+static void cue_layouts(void)
+{
+    uint8_t out[2352*3];
+    desc="FILE \"stars.bin\" BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n"
+         "TRACK 02 AUDIO\nPREGAP 00:03:00\nINDEX 01 02:38:24\n"
+         "TRACK 03 AUDIO\nINDEX 00 05:06:32\nINDEX 01 05:08:30";
+    cd32_media_load();
+    assert(cd32_disc.toc.sectors==238605 && cd32_disc.toc.start[1]==12099);
+    assert(cd32_disc.toc.start[2]==23355);
+    assert(cd32_fetch(11873,out) && out[16]==0x11 && !cd32_fetch(11874,out));
+    drive_q_position(&cd32_disc.toc,11874,out);
+    assert(out[1]==2 && !out[2] && out[4]==3 && !out[5]);
+    drive_q_position(&cd32_disc.toc,12099,out);
+    assert(out[1]==2 && out[2]==1 && !out[4]);
+    assert(bm_cd_play(BMHD_CD_PLAY,11874,228)==0);
+    assert(bm_cd_play(BMHD_CD_PLAY,12098,3)==0);
+    int32_t g,l,r;
+    assert(bm_cdda_begin(44100,65536,&g));
+    for (int j=0;j<800;j++) {
+        bm_cdda_next(&l,&r);
+        if (j>16 && j<580) assert(!l && !r);
+    }
+    assert(l==0x3333 && r==0x3333);
+    /* Odd-sized JUNK, PCM fmt, one sector plus one stereo frame. */
+    wav_size=54+2352+4;
+    memcpy(wave,"RIFF",4); le32(wave+4,wav_size-8);
+    memcpy(wave+8,"WAVEJUNK",8); le32(wave+16,1);
+    memcpy(wave+22,"fmt ",4); le32(wave+26,16);
+    le32(wave+30,0x20001); le32(wave+34,44100);
+    le32(wave+38,176400); le32(wave+42,0x100004);
+    memcpy(wave+46,"data",4); le32(wave+50,2356);
+    memset(wave+54,0x17,2356);
+    desc="FILE \"disc.iso\" BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n"
+         "FILE \"sound.wav\" WAVE\nTRACK 02 AUDIO\nPREGAP 00:02:00\nINDEX 01 00:00:00";
+    cd32_media_load();
+    assert(!cd32_mount_error && cd32_disc.toc.sectors==352 && cd32_disc.toc.start[1]==350);
+    assert(bm_cd_raw(350,2,out)==2);
+    assert(!memcmp(out,wave+54,2356));
+    for (int j=2356;j<4704;j++) assert(!out[j]);
+    le32(wave+34,48000); cd32_media_load(); assert(cd32_mount_error);
+    le32(wave+34,44100); le32(wave+50,9000); cd32_media_load();
+    assert(cd32_mount_error && !cd32_disc.toc.tracks);
+}
 int main(void)
 {
     missing=1; cd32_media_load(); assert(!cd32_disc.toc.sectors);
@@ -216,4 +279,5 @@ int main(void)
     fail=1; cd32_disc.lba=1; cd32_disc.state=1; cd32_media_service();
     assert(cd32_disc.state==3);
     mixed();
+    cue_layouts();
 }

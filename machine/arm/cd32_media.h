@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 struct cd32_toc {
-    unsigned sectors, tracks, start[99];
+    unsigned sectors, tracks, start[99], pregap[99];
     uint8_t data[99];
 };
 struct cd32_media {

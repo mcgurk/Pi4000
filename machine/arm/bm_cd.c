@@ -31,7 +31,7 @@ struct cdfile {
     char      path[PATH_N];
     uint64_t  size;
     uint32_t  ss;            /* its sector size (of its first track) */
-    int       nrun;
+    int       nrun, wave;
     uint32_t *start, *count;
 };
 struct cdtrack {
@@ -39,6 +39,8 @@ struct cdtrack {
     uint32_t lba;            /* INDEX 01 on the disc */
     uint32_t fsec;           /* the same sector, counted in its file */
     uint32_t ss, doff;       /* bytes a sector, user data inside it */
+    uint32_t zero, gap;
+    uint8_t  has_zero;
     uint8_t  ctl;
 };
 
@@ -125,6 +127,7 @@ static const uint8_t sync12[12] = { 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
 /* a single file: raw (2352) with its mode, or plain 2048 */
 static void probe(struct cdfile *f, struct cdtrack *t)
 {
+    memset(t,0,sizeof *t);
     t->file = (int)(f - cf);
     t->lba = 0; t->fsec = 0;
     t->ss = 2048; t->doff = 0; t->ctl = 4;
@@ -184,6 +187,8 @@ static int parse_cue(const char *text, int len, const char *dir)
             if (cur_file >= 0) file_base += file_secs;
             if (file_open(&cf[ncf], path)) return -11;
             cur_file = ncf++;
+            int type=skip_sp(text,b+(b<e && text[b]=='"'),e);
+            cf[cur_file].wave=word_is(text,type,e,"WAVE");
             cf[cur_file].ss = 0;
             file_secs = 0;
         } else if (word_is(text, i, e, "TRACK")) {
@@ -206,11 +211,16 @@ static int parse_cue(const char *text, int len, const char *dir)
             }
             want_track = 1;
         } else if (word_is(text, i, e, "PREGAP") && want_track) {
-            gap += msf(text, skip_sp(text, i + 6, e), e);
+            pend.gap = msf(text, skip_sp(text, i + 6, e), e);
+            gap += pend.gap;
         } else if (word_is(text, i, e, "INDEX") && want_track) {
             i = skip_sp(text, i + 5, e);
             int idx = 0;
             while (i < e && text[i] >= '0' && text[i] <= '9') idx = idx * 10 + (text[i++] - '0');
+            if (idx == 0) {
+                pend.has_zero=1;
+                pend.zero=msf(text,skip_sp(text,i,e),e);
+            }
             if (idx == 1) {
                 pend.fsec = msf(text, skip_sp(text, i, e), e);
                 pend.lba = file_base + pend.fsec + gap;
@@ -227,6 +237,7 @@ static int parse_cue(const char *text, int len, const char *dir)
 }
 
 #if defined(FRF_VIRTUAL_AGA) || defined(CD32_MEDIA_TEST)
+#include "cd32_layout.h"
 unsigned cd32_audio_muted;
 #endif
 #include "bm_cdda.h"
@@ -253,6 +264,9 @@ static void publish(void)
 static void unload(void)
 {
     cdda_stop();
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MEDIA_TEST)
+    native_layout=0;
+#endif
     if (pg) { pg->present = 0; __asm__ volatile("dsb ish" ::: "memory"); }
     for (int i = 0; i < ncf; i++) file_free(&cf[i]);
     ncf = 0; ntr = 0; leadout = 0;
@@ -260,7 +274,7 @@ static void unload(void)
     cur[0] = 0;
 }
 
-static int load(const char *path)
+static int load(const char *path, int console)
 {
     if (!buf) buf = tlsf_malloc(tlsf, BUF_BYTES);
     if (!buf) return -1;
@@ -287,6 +301,14 @@ static int load(const char *path)
         ntr = 1;
         leadout = (uint32_t)(cf[0].size / tr[0].ss);
     }
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MEDIA_TEST)
+    if (console) {
+        if (!cd32_layout()) return -15;
+        native_layout=1;
+    }
+#else
+    (void)console;
+#endif
     if (!leadout) return -5;
     ki.blocks = leadout;
     ki.ntracks = (uint32_t)ntr;
@@ -299,12 +321,12 @@ static int load(const char *path)
     return 0;
 }
 
-static void change(const char *path)
+static void change(const char *path, int console)
 {
     unload();
     int rc = 0;
     if (path && path[0]) {
-        rc = load(path);
+        rc = load(path,console);
         if (rc) {
             kprintf("[BM-CD] %s: cannot use it (%d)\n", path, rc);
             unload();
@@ -341,7 +363,7 @@ void bm_cd_boot(const char *t)
             char path[PATH_N] = "amiga/iso/";
             if (in_iso) scopy(path, v, (size_t)(e - v), PATH_N);
             else scopy(path + 10, b, (size_t)(e - b), PATH_N - 10);
-            if (e > b) change(path);
+            if (e > b) change(path,0);
         }
         p = *le ? le + 1 : le;
     }
@@ -370,7 +392,7 @@ void bm_cd_poll(void)
     char p[PATH_N];
     scopy(p, req_path, PATH_N, PATH_N);
     done_seq = s;
-    change(p);
+    change(p,0);
 }
 
 const char *bm_cd_path(int which)
@@ -443,25 +465,17 @@ int32_t bm_cd_raw(uint32_t lba, uint32_t n, volatile uint8_t *out)
 unsigned cd32_open(const char *path, struct cd32_toc *toc)
 {
     memset(toc,0,sizeof *toc);
-    change(path);
+    change(path,1);
     if (!ki.present) return 0;
-    if (leadout>=449850 || tr[0].lba) goto invalid;
     for (int i=0;i<ntr;i++) {
         const struct cdtrack *k=&tr[i];
-        const struct cdfile *f=&cf[k->file];
-        if (k->ss!=f->ss || f->size%k->ss || k->fsec>=f->size/k->ss ||
-            f->size/k->ss>=449850 || k->lba>=leadout ||
-            (i && k->lba<=tr[i-1].lba) ||
-            (k->ss!=2048 && k->ss!=2352) || k->doff>16) goto invalid;
         toc->data[i]=k->ctl==4;
         toc->start[i]=k->lba;
+        toc->pregap[i]=k->lba-spans[i].begin+k->gap;
     }
     toc->tracks=ntr;
     toc->sectors=leadout;
     return tr[0].ss;
-invalid:
-    change("");
-    return 0;
 }
 
 int cd32_fetch(unsigned lba, uint8_t *raw)
@@ -471,8 +485,10 @@ int cd32_fetch(unsigned lba, uint8_t *raw)
     while (t+1<ntr && tr[t+1].lba<=lba) t++;
     const struct cdtrack *k=&tr[t];
     if (!k->ctl) return 0;
-    unsigned s=k->fsec+lba-k->lba;
-    uint8_t *p=file_read(&cf[k->file],(uint64_t)s*k->ss,k->ss,buf);
+    const struct cd_span *span=&spans[t];
+    if (lba<span->begin || lba-span->begin>=span->frames) return 0;
+    uint64_t off=span->offset+(uint64_t)(lba-span->begin)*k->ss;
+    uint8_t *p=file_read(&cf[k->file],off,k->ss,buf);
     if (!p) return 0;
     if (k->ss==2352) {
         if (p[15]!=1) return 0;

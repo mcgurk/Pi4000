@@ -92,8 +92,20 @@ static inline void drive_change(struct cd32_drive *d, const struct cd32_toc *toc
 static inline unsigned drive_track(const struct cd32_toc *toc, unsigned pos)
 {
     unsigned t=0;
-    while (t+1<toc->tracks && toc->start[t+1]<=pos) t++;
+    while (t+1<toc->tracks && toc->start[t+1]-toc->pregap[t+1]<=pos) t++;
     return t;
+}
+
+/* Both Q transports report INDEX 00 counting down to INDEX 01. */
+static inline void drive_q_position(const struct cd32_toc *toc, unsigned pos, uint8_t *q)
+{
+    unsigned t=drive_track(toc,pos), start=toc->start[t];
+    q[0]=toc->data[t] ? 0x41 : 1;
+    q[1]=cd_bcd(t+1);
+    q[2]=pos>=start;
+    cd_msf(q+3,pos>=start ? pos-start : start-pos);
+    q[6]=0;
+    cd_msf(q+7,pos+150);
 }
 
 static inline void drive_audio_event(struct cd32_drive *d)
@@ -159,10 +171,8 @@ static inline void drive_subcode(struct cd32_drive *d, volatile uint8_t *ram, ui
     if ((report>>41)!=d->serial || ((report>>32)&255)!=CD_AUDIO_ON ||
         pos>=toc->sectors || pos==d->sub_lba) return;
     if (!ram || size<1024 || d->base>size-1024) return;
-    unsigned track=drive_track(toc,pos);
-    uint8_t q[12]={toc->data[track] ? 0x41 : 1, cd_bcd(track+1), 1};
-    cd_msf(q+3,pos-toc->start[track]);
-    cd_msf(q+7,pos+150);
+    uint8_t q[12];
+    drive_q_position(toc,pos,q);
     uint16_t crc=0;
     for (unsigned i=0;i<10;i++) {
         crc^=(uint16_t)q[i]<<8;
@@ -291,12 +301,7 @@ static inline void drive_dispatch(struct cd32_drive *d)
             if ((report>>41)!=d->serial) break;
             unsigned pos=(unsigned)report;
             const struct cd32_toc *toc=&d->media->toc;
-            unsigned t=drive_track(toc,pos);
-            d->reply[3]=toc->data[t] ? 0x41 : 1;
-            d->reply[4]=cd_bcd(t+1);
-            d->reply[5]=1;
-            cd_msf(d->reply+6,pos-toc->start[t]);
-            cd_msf(d->reply+10,pos+150);
+            drive_q_position(toc,pos,d->reply+3);
         }
         break;
     case 7:
