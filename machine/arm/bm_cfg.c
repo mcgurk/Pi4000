@@ -7,6 +7,8 @@
  */
 #include "bm_chip_speed.h"
 #include "bm_cfg.h"
+#include "cd32.h"
+#include "cd32_paths.h"
 #include "frf_cpu_speed.h"
 #include "bm_sd.h"
 #include "bm_fat.h"
@@ -924,6 +926,7 @@ static void card_load(void)
 {
     sd_ok = 1;
     sys_migrate();
+    if (cd32_prepare_dir()) kprintf("[BM-CFG] cannot prepare " CD32_DIR "\n");
     {   /* v1.42: the CD images' folder, on cards made before it */
         bm_file_t d;
         if (bm_fat_find("amiga/iso", &d) && !bm_fat_find("amiga", &d) && d.is_dir &&
@@ -1067,6 +1070,66 @@ static void card_load(void)
     kprintf("[BM-CFG] %d ROM(s) on the card\n", nrom);
 }
 
+/* Keep console dumps out of the ordinary Kickstart scanner. */
+static uint32_t console_half(const char *path, uint8_t *out, uint32_t base)
+{
+    bm_file_t f;
+    if (bm_fat_find(path, &f) || f.is_dir || f.size != CD32_HALF ||
+        bm_fat_read(&f, out, CD32_HALF) != CD32_HALF) {
+        cd32_event(path, 0, base, 0, 0);
+        return 0;
+    }
+    uint32_t crc = cd32_crc(out, CD32_HALF);
+    cd32_event(path, 0, base, CD32_HALF, crc);
+    return crc;
+}
+
+static void console_boot(int (*validate)(uint32_t, uint32_t, uint32_t))
+{
+    char v[32];
+    if (!sd_ok || !ini_text) return;
+    kv_get(ini_text, "machine", v, sizeof v);
+    if (!ieq(v, "cd32")) return;
+    kv_get(ini_text, "cd32_trace", v, sizeof v);
+    cd32_trace = ieq(v, "on");
+    if (cd32_trace) {
+        extern volatile int bm_log_want;
+        bm_log_want = 1;
+    }
+    uint8_t *pair = bm_alloc(2 * CD32_HALF);
+    if (pair) {
+        uint32_t ext = console_half("amiga/rom/cd32/ext.rom", pair, CD32_EXT);
+        uint32_t kick = console_half("amiga/rom/cd32/kick.rom", pair + CD32_HALF, CD32_KICK);
+        if (ext && kick) {
+            uint32_t pc = cd32_be32(pair + CD32_HALF + 4);
+            if (validate(ext, kick, pc)) {
+                kv_get(ini_text, "cd32_video", v, sizeof v);
+                msys = (msys_t){ .kick = -3, .ntsc = ieq(v, "ntsc"), .chip_kb = 2048 };
+                bm_boot_rom = rom_buf = pair;
+                bm_boot_rom_size = 2 * CD32_HALF;
+                scopy(boot_rom_desc, "CD32 40.60", sizeof boot_rom_desc);
+                for (int i = 0; i < NCPUSPEED; i++)
+                    if (ieq(cpu_speeds[i].key, "020-14")) cpu_speed_apply(i);
+                bm_chip_state = 0; /* shared Chip RAM timing */
+                bm_pad_cd32 = 1;
+                real_flp = real_flp_boot = -1;
+                fakeid = 0;
+#ifdef FRF_VIRTUAL_AGA
+                cd32_nv_load();
+                cd32_media_load();
+#endif
+                cd32_enabled = 1;
+                cd32_reset();
+                cd32_event(msys.ntsc ? "NTSC" : "PAL", pc, 0, 4, cd32_be32(pair + CD32_HALF));
+                return;
+            }
+        }
+        bm_free(pair);
+    }
+    cd32_event("ROM rejected, normal boot", 0, 0, 0, 0);
+    kprintf("[CD32] ROM pair missing or invalid, normal boot\n");
+}
+
 void bm_cfg_boot(void)
 {
     /* the built-in models are always there */
@@ -1137,6 +1200,7 @@ void bm_cfg_boot(void)
     if (cur_cfg < 0) cur_cfg = 0;
     sel_cfg = cur_cfg;
     sys_from_text(&msys, cfgs[cur_cfg].text);
+    console_boot(cd32_valid);
     msys_boot = msys;
     if (sd_ok && sync_hdmi(msys.ntsc)) {
         kprintf("[BM-CFG] HDMI refresh changed for %s - restarting\n", msys.ntsc ? "NTSC" : "PAL");
@@ -1150,13 +1214,14 @@ void bm_cfg_boot(void)
     /* Pi4000: the most there is, always - a 128 MB Zorro III board, and
        Emu68 adds the Pi's spare memory on top. v1.91: or 8 MB of Zorro II
        alone, for programs that only know 24-bit addresses. */
-    if (!msys.z2_mb) msys.z3_mb = msys_boot.z3_mb = 128;
+    if (!cd32_enabled && !msys.z2_mb) msys.z3_mb = msys_boot.z3_mb = 128;
     bm_boot_z3_mb = (uint32_t)msys.z3_mb;             /* 0 with the Zorro II card */
     bm_boot_z2_mb = (uint32_t)msys.z2_mb;
     bm_boot_fakeid = (uint32_t)fakeid;
     if (fakeid) kprintf("[BM-CFG] compatibility: UAE\n");
 
     frf_boot_progress(15);
+    if (cd32_enabled) { frf_boot_progress(20); return; }
     int eff = kick_effective(msys.kick, cfgs[cur_cfg].text);
     {   /* v1.33: why this Kickstart - the setting, the choice, the ROMs seen */
         char kv[96];
@@ -1518,6 +1583,7 @@ static int cdc_cb(const bm_file_t *f, void *v)
         if (!cdc_prefix && ncdc_sub < 16) scopy(cdc_sub[ncdc_sub++], f->name, sizeof cdc_sub[0]);
         return 0;
     }
+    if (cd32_enabled && cdlist_ext(f->name, ".bin")) return 0;
     if (!cdlist_takes(f->name, f->size)) return 0;
     cdc[ncdc].name[0] = 0;
     if (cdc_prefix) { scopy(cdc[ncdc].name, cdc_prefix, sizeof cdc[0].name); sappend(cdc[ncdc].name, "/", sizeof cdc[0].name); }
@@ -1541,9 +1607,10 @@ int bm_osd_cd_scan(void)
     if (!cdc) return -1;
     if (!cd_want_ok) { scopy(cd_want, bm_cd_path(0), sizeof cd_want); cd_want_ok = 1; }
     ncdc = 0; ncdc_sub = 0; cdc_prefix = NULL;
-    bm_fat_list("amiga/iso", cdc_cb, NULL);
+    bm_fat_list(cd32_enabled ? CD32_DIR : "amiga/iso", cdc_cb, NULL);
     for (int i = 0; i < ncdc_sub; i++) {
-        char p[PATH_N] = "amiga/iso/";
+        char p[PATH_N];
+        scopy(p, cd32_enabled ? CD32_DIR "/" : "amiga/iso/", sizeof p);
         sappend(p, cdc_sub[i], sizeof p);
         cdc_prefix = cdc_sub[i];
         bm_fat_list(p, cdc_cb, NULL);
@@ -1571,7 +1638,8 @@ int bm_osd_cd_get(void)
 {
     if (!cd_want[0]) return 0;
     for (int i = 0; i < ncdc; i++) {
-        char p[PATH_N] = "amiga/iso/";
+        char p[PATH_N];
+        scopy(p, cd32_enabled ? CD32_DIR "/" : "amiga/iso/", sizeof p);
         sappend(p, cdc[i].name, sizeof p);
         if (ieq(p, cd_want)) return i + 1;
     }
@@ -1579,8 +1647,14 @@ int bm_osd_cd_get(void)
 }
 void bm_osd_cd_text(char *buf, int n)
 {
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MENU_TEST)
+    if (cd32_enabled && __atomic_load_n(&cd32_mount_error,__ATOMIC_ACQUIRE)) {
+        scopy(buf,lang_en ? "CD read error" : "CD-Lesefehler",n);
+        return;
+    }
+#endif
     if (!cd_want[0]) { scopy(buf, lang_en ? "Empty" : "Leer", n); return; }
-    const char *b = cd_want + 10;                  /* without "amiga/iso/" */
+    const char *b = cd_want + (cd32_enabled ? sizeof(CD32_DIR) : sizeof("amiga/iso"));
     if ((int)strlen(b) >= n) for (const char *p = b; *p; p++) if (*p == '/') b = p + 1;
     scopy(buf, b, n);
 }
@@ -1589,8 +1663,21 @@ int bm_osd_cd_set(int i)
 {
     if (!sd_ok || i < 0 || i > ncdc) return -1;
     char p[PATH_N] = "";
-    if (i > 0) { scopy(p, "amiga/iso/", sizeof p); sappend(p, cdc[i - 1].name, sizeof p); }
-    if (ieq(p, cd_want)) return 0;
+    if (i > 0) { scopy(p, cd32_enabled ? CD32_DIR "/" : "amiga/iso/", sizeof p); sappend(p, cdc[i - 1].name, sizeof p); }
+    if (ieq(p, cd_want)) {
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MENU_TEST)
+        if (cd32_enabled && __atomic_load_n(&cd32_mount_error,__ATOMIC_ACQUIRE))
+            return cd32_media_select(p);
+#endif
+        return 0;
+    }
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MENU_TEST)
+    if (cd32_enabled) {
+        if (cd32_media_select(p)) return -1;
+        scopy(cd_want,p,sizeof cd_want);
+        return 0;
+    }
+#endif
     scopy(cd_want, p, sizeof cd_want);
     bm_cd_insert(p);
     if (cur_cfg < 0) return 0;
@@ -1945,6 +2032,7 @@ void bm_cfg_boot_late(void)
         extern int aga_disk_ndrives;
         int n = kv_int(cfgs[cur_cfg].text, "nr_floppies", 4);
         nfloppy = nfloppy_boot = n < 1 ? 1 : n > 4 ? 4 : n;
+        if (cd32_enabled) nfloppy = nfloppy_boot = 0;
         aga_disk_ndrives = nfloppy;
     }
     bm_osd_turbo_set(floppy_turbo);                       /* Pi4000: floppy turbo from bm-amiga.ini */
@@ -1953,6 +2041,7 @@ void bm_cfg_boot_late(void)
     bm_osd_afilter_set(afilter);
     bm_osd_floppyvol_step(0);
     bm_osd_cdmusic_step(0);
+    if (cd32_enabled) { frf_boot_progress(39); return; }
     if (!sd_ok) return;
     flp_more();
     flp_buf = bm_alloc(1802240u);
@@ -2478,6 +2567,9 @@ void bm_off_service(void)
     frf_osd_set_cpu_pause(1);
     bm_adf_flush_all();
     if (sd_ok) bm_rtc_save();
+#ifdef FRF_VIRTUAL_AGA
+    if (cd32_enabled) cd32_nv_service(cd32_us(), 1);
+#endif
     {   /* the access point is told, or the next start's key exchange fails */
         extern void bm_wlan_sign_off(void) __attribute__((weak));
         if (bm_wlan_sign_off) bm_wlan_sign_off();
@@ -2516,6 +2608,10 @@ void bm_osd_restart(void)
 
 int bm_osd_save_restart(const int disp[BMD_N])
 {
+#ifdef FRF_VIRTUAL_AGA
+    /* The console has no .uae of its own. Never save it over A4000.uae. */
+    if (cd32_enabled) return -1;
+#endif
     if (!sd_ok || sel_cfg < 0) return -1;
     cfg_t *c = &cfgs[sel_cfg];
     sys_to_text(&msys, c);

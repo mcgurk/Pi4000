@@ -9,6 +9,9 @@
 
 #include <stdarg.h>
 #include <stdint.h>
+#ifdef FRF_VIRTUAL_AGA
+#include "cd32.h"
+#endif
 #include "libdeflate.h"
 #include "A64.h"
 #include "config.h"
@@ -577,6 +580,8 @@ void secondary_boot(void)
             aga_hvs_service();
             aga_hdmi_service();
             bm_core2_step = 2; bm_hd_service();        /* the Amiga's hard disk images (bm_hd.c) */
+            if (cd32_enabled) cd32_nv_service(cd32_us(), 0);
+            if (cd32_enabled) cd32_media_service();
             bm_core2_step = 3; { extern void bm_adf_service(void); bm_adf_service(); }   /* written floppies -> ADF files */
             { extern void bm_rtc_service(void); bm_rtc_service(); }   /* the clock -> amiga/uhr.txt */
             { extern void bm_off_service(void); bm_off_service(); }   /* F11 -> AUSSCHALTEN */
@@ -1510,6 +1515,7 @@ void boot(void *dtree)
         extern uint32_t bm_boot_chip_bytes, bm_boot_z3_mb;
         extern void frf_z3ram_configure(uint32_t mb);
         bm_cfg_boot();
+        if (cd32_enabled) zorro_disable = disable_scsi = 1;
         { extern void bm_time(const char *); bm_time("kernel: card and settings read"); }
         if (aga_chip_size && bm_boot_chip_bytes && bm_boot_chip_bytes <= aga_chip_size)
             aga_chip_size = bm_boot_chip_bytes;
@@ -2287,9 +2293,14 @@ void boot(void *dtree)
         else if (frf_rom_size == 1048576)
         {
             mmu_map(0xe00000, 0xe00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
-            mmu_map(0xf00000, 0xf00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
             DuffCopy((void*)0xffffff9000e00000, (void *)frf_rom_src, 524288 / 4);
-            DuffCopy((void*)0xffffff9000f00000, (void *)frf_rom_src, 524288 / 4);
+#ifdef FRF_VIRTUAL_AGA
+            if (!cd32_enabled)
+#endif
+            {
+                mmu_map(0xf00000, 0xf00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
+                DuffCopy((void*)0xffffff9000f00000, (void *)frf_rom_src, 524288 / 4);
+            }
             DuffCopy((void*)0xffffff9000f80000, (void*)((uintptr_t)frf_rom_src + 524288), 524288 / 4);
         }
         else if (frf_rom_size == 2097152) {
@@ -2351,6 +2362,15 @@ void boot(void *dtree)
     {
         extern void bm_cfg_boot_late(void);
         bm_cfg_boot_late();
+        if (cd32_enabled) {
+            mmu_unmap(AKIKO_BASE, 65536);
+            if (cd32_trace) {
+                cd32_event("mapped ext CRC", 0, CD32_EXT, CD32_HALF,
+                           cd32_crc((const uint8_t *)CD32_EXT, CD32_HALF));
+                cd32_event("mapped kick CRC", 0, CD32_KICK, CD32_HALF,
+                           cd32_crc((const uint8_t *)CD32_KICK, CD32_HALF));
+            }
+        }
     }
 #endif
 
@@ -2452,6 +2472,13 @@ void boot(void *dtree)
                 MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 |
                 MMU_READ_ONLY | MMU_ATTR_CACHED, 0);
         __asm__ volatile("dsb ish; isb" ::: "memory");
+        if (cd32_enabled && cd32_trace) {
+            uintptr_t zero;
+            __asm__ volatile("mov %0, xzr" : "=r"(zero));
+            const volatile uint32_t *vectors = (const volatile uint32_t *)zero;
+            cd32_event("overlay SP", vectors[1], 0, 4, vectors[0]);
+            cd32_event("overlay PC", vectors[1], 4, 4, vectors[1]);
+        }
         kprintf("[BOOT] FRF virtual AGA: reset overlay ROM -> $000000-$07ffff\n");
     }
 #endif
@@ -2534,7 +2561,14 @@ void boot(void *dtree)
 #endif
     { extern void bm_time(const char *); bm_time("Amiga: switched on"); }
 #ifdef FRF_VIRTUAL_AGA
-    { extern void bm_z2ram_alone(void); bm_z2ram_alone(); }
+    { extern void bm_hide_fast_ram(int); bm_hide_fast_ram(cd32_enabled); }
+    if (cd32_enabled && cd32_trace) {
+        /* Inspect translations without dereferencing any high aliases. */
+        static const uint32_t probes[] = {0, 0x400, 0xab000400, AKIKO_BASE,
+            0xabb80000, CD32_EXT, CD32_KICK, 0xabf80000, 0x01000000, 0x08000000};
+        for (unsigned i = 0; i < sizeof probes / sizeof probes[0]; i++)
+            cd32_event("MMU phys", 0, probes[i], 0, (uint32_t)mmu_virt2phys(probes[i]));
+    }
     { extern void bm_fakeid_init(void); bm_fakeid_init(); }     /* F11 > System > Compatibility */
 #endif
     M68K_StartEmu(0, NULL);
@@ -2848,25 +2882,30 @@ void M68K_StartEmu(void *addr, void *fdt)
                 __m68k.CACR = BE32(0x80008000);
 
 #ifdef PISTORM_ANY_MODEL
-            if (strstr(prop->op_value, "enable_c0_slow"))
-                mmu_map(0xC00000, 0xC00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_ATTR_CACHED, 0);
-            if (strstr(prop->op_value, "enable_c8_slow"))
-                mmu_map(0xC80000, 0xC80000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_ATTR_CACHED, 0);
-            if (strstr(prop->op_value, "enable_d0_slow"))
-                mmu_map(0xd00000, 0xd00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_ATTR_CACHED, 0);
+#ifdef FRF_VIRTUAL_AGA
+            if (!cd32_enabled)
+#endif
+            {
+                if (strstr(prop->op_value, "enable_c0_slow"))
+                    mmu_map(0xC00000, 0xC00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_ATTR_CACHED, 0);
+                if (strstr(prop->op_value, "enable_c8_slow"))
+                    mmu_map(0xC80000, 0xC80000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_ATTR_CACHED, 0);
+                if (strstr(prop->op_value, "enable_d0_slow"))
+                    mmu_map(0xd00000, 0xd00000, 524288, MMU_ACCESS | MMU_ISHARE | MMU_ALLOW_EL0 | MMU_ATTR_CACHED, 0);
 
-            extern uint32_t swap_df0_with_dfx;
-            extern uint32_t move_slow_to_chip;
+                extern uint32_t swap_df0_with_dfx;
+                extern uint32_t move_slow_to_chip;
 
-            if (strstr(prop->op_value, "swap_df0_with_df1"))
-                swap_df0_with_dfx = 1;
-            if (strstr(prop->op_value, "swap_df0_with_df2"))
-                swap_df0_with_dfx = 2;
-            if (strstr(prop->op_value, "swap_df0_with_df3"))
-                swap_df0_with_dfx = 3;
+                if (strstr(prop->op_value, "swap_df0_with_df1"))
+                    swap_df0_with_dfx = 1;
+                if (strstr(prop->op_value, "swap_df0_with_df2"))
+                    swap_df0_with_dfx = 2;
+                if (strstr(prop->op_value, "swap_df0_with_df3"))
+                    swap_df0_with_dfx = 3;
 
-            if (strstr(prop->op_value, "move_slow_to_chip"))
-                move_slow_to_chip = 1;
+                if (strstr(prop->op_value, "move_slow_to_chip"))
+                    move_slow_to_chip = 1;
+            }
 #endif
         }       
     }

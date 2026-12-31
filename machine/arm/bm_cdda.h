@@ -54,6 +54,9 @@ static void cdda_unlock(void)  { __atomic_store_n(&cp.lock, 0u, __ATOMIC_RELEASE
    - a PREGAP - is silence. 0, or < 0 for a card error */
 static int cdda_read(uint32_t s, uint32_t n, uint8_t *dst)
 {
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MEDIA_TEST)
+    if (native_layout) return cd32_audio_read(s,n,dst);
+#endif
     while (n) {
         int t = 0;
         while (t + 1 < ntr && tr[t + 1].lba <= s) t++;
@@ -159,7 +162,15 @@ int32_t bm_cd_play(uint32_t cmd, uint32_t lba, uint32_t n)
     int t = 0;
     while (t + 1 < ntr && tr[t + 1].lba <= lba) t++;
     if (tr[t].ctl) {                                   /* a data track; its last sectors may be the next one's lead */
-        if (t + 1 >= ntr || tr[t + 1].ctl || tr[t + 1].lba - lba > 150u) return -3;
+        if (t + 1 >= ntr || tr[t + 1].ctl) return -3;
+        unsigned lead=150;
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MEDIA_TEST)
+        if (native_layout) {
+            unsigned gap=tr[t+1].lba-spans[t+1].begin+tr[t+1].gap;
+            if (gap>lead) lead=gap;
+        }
+#endif
+        if (tr[t+1].lba-lba>lead) return -3;
         t++;
     }
     for (int i = t + 1; i < ntr; i++) if (tr[i].ctl && tr[i].lba < lba + n) { n = tr[i].lba - lba; break; }
@@ -256,6 +267,10 @@ void bm_cdda_next(int32_t *l, int32_t *r)              /* the next output frame,
         y = ((y * t) >> 17) + b;
         o[c] = y > 32767 ? 32767 : y < -32768 ? -32768 : (int32_t)y;
     }
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MEDIA_TEST)
+    /* Consume samples while muted so subchannel time keeps advancing. */
+    if (__atomic_load_n(&cd32_audio_muted,__ATOMIC_ACQUIRE)) o[0]=o[1]=0;
+#endif
     *l = o[0]; *r = o[1];
 }
 void bm_cdda_volume(int pct) { cdda_pct = pct < 0 ? 0 : pct > 100 ? 100 : pct; }

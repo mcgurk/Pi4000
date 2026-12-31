@@ -35,6 +35,9 @@ extern volatile struct frf_um_shared *frf_um_host;
 
 #include "frf_potgor_model.h"
 #include "frf_cd32pad.h"
+#ifdef FRF_VIRTUAL_AGA
+#include "cd32_drive.h"
+#endif
 void aga_hdmi_voice_gains(int *on, int32_t gl[4], int32_t gr[4]);
 void aga_hdmi_voices(const uint32_t *v, int n, const aga_voice_t info[4], uint32_t rate);
 
@@ -1208,11 +1211,65 @@ uint32_t aga_glue_copper_list(void)
 }
 int aga_glue_game_taken(void) { return game_taken; }
 #ifdef FRF_VIRTUAL_AGA
+/* The chipset worker advances the device under the same lock as the
+ * fault handler. The PORTS latch is set-only here, even on a mask change. */
+static struct cd32_drive console_drive;
+static unsigned console_cck, console_cia, console_irq;
+
+void cd32_controller_reset(void)
+{
+    lock();
+    unsigned serial=console_drive.serial;
+    drive_silence(&console_drive);
+    drive_reset(&console_drive);
+    console_drive.serial=serial;
+    console_drive.media = &cd32_disc;
+    console_cck = console_cia = console_irq = 0;
+    unlock();
+}
+
+static void console_ports(void)
+{
+    unsigned irq = drive_irq(&console_drive);
+    if (cd32_trace && irq != console_irq)
+        cd32_event("IRQ mask", 0, console_drive.pending, 4, irq);
+    console_irq = irq;
+    if ((irq || console_cia) && aga &&
+        drive_ports(&console_drive, console_cia, aga_custom_rget(aga, INTREQR)))
+        aga_custom_wput(aga, INTREQ, 0x8000u | INTF_PORTS);
+}
+
+void cd32_replace(const struct cd32_toc *toc)
+{
+    lock();
+    drive_change(&console_drive,toc);
+    console_ports();
+    unlock();
+}
+
+uint32_t cd32_controller_io(unsigned reg, unsigned n, int write, uint32_t v)
+{
+    lock();
+    uint32_t result = drive_access(&console_drive, reg, n, write, v);
+    if (cd32_trace && (write || reg >= 16))
+        cd32_event(write ? "drive W" : "drive R", cd32_fault_pc, AKIKO_BASE+reg, n, result);
+    console_ports();
+    unlock();
+    return result;
+}
+
 void aga_virtual_cia_irq(uint16_t bit, int active)
 {
     /* CIA IRQ output is level-driven, but Paula INTREQ is latched:
        falling CIA IRQ does not acknowledge the Paula request.
        Only guest INTREQ writes clear it. */
+    if (cd32_enabled && bit == INTF_PORTS && aga) {
+        lock();
+        console_cia = !!active;
+        console_ports();
+        unlock();
+        return;
+    }
     if (!aga || !active) return;
     lock();
     aga_custom_wput(aga, INTREQ, (uint16_t)(0x8000u | bit));
@@ -3213,6 +3270,13 @@ void aga_chipset_main(void)
         }
 #else
         aga_run_cycles(aga, CHUNK_CCK);
+#endif
+#ifdef FRF_VIRTUAL_AGA
+        if (cd32_enabled && (console_cck += CHUNK_CCK) >= 227) {
+            console_cck -= 227;
+            drive_line(&console_drive, chip_va, chip_size);
+            console_ports();
+        }
 #endif
         /* Javi da je outstanding blit gotov kad prođe dovoljno WALL vremena.
            Core to više ne odbrojava u colour clockovima: oni znače nešto samo

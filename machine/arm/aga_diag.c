@@ -21,6 +21,9 @@
  * znakova, dva po wordu, završava na nula bajtu.
  */
 #include <stdint.h>
+#ifdef FRF_VIRTUAL_AGA
+#include "cd32.h"
+#endif
 #include "aga_glue.h"
 
 extern void kprintf(const char *fmt, ...);
@@ -66,6 +69,11 @@ void aga_diag_inc(int idx)             { if ((unsigned)idx < AGA_DIAG_COUNT) aga
 void aga_diag_max(int idx, uint32_t v) { if ((unsigned)idx < AGA_DIAG_COUNT && v > aga_diag_ctr[idx]) aga_diag_ctr[idx] = v; }
 void aga_diag_jit_new(uint32_t m68k_addr)
 {
+#ifdef FRF_VIRTUAL_AGA
+    static unsigned ext_count;
+    if (m68k_addr - CD32_EXT < CD32_HALF && cd32_trace && cd32_enabled && ext_count < 16)
+        cd32_event("ext translation", m68k_addr, m68k_addr, 0, ++ext_count);
+#endif
     if (!aga_sandbox_active) return;
     aga_diag_ctr[AGA_D_JIT_NEW]++;
     if (m68k_addr < 0x200000) aga_diag_ctr[AGA_D_JIT_NEW_CHIP]++;
