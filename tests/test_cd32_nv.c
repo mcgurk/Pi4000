@@ -5,6 +5,7 @@
 static struct record disk[2];
 static int present[2], fail, writes;
 static uint64_t now;
+int cd32_trace = 1;
 uint32_t cd32_fault_pc;
 void cd32_event(const char *k, uint32_t p, uint32_t a, unsigned n, uint32_t v)
 { (void)k; (void)p; (void)a; (void)n; (void)v; }

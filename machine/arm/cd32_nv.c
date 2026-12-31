@@ -6,7 +6,7 @@
 static struct cd32_eeprom nv;
 static uint8_t shadow[1024];
 static uint32_t seq, saved, serial;
-static unsigned slot;
+static unsigned slot, read_logs, nack_logs;
 static uint64_t deadline;
 static const char *const paths[] = {"amiga/dat/cd32-a.nvr", "amiga/dat/cd32-b.nvr"};
 
@@ -53,14 +53,28 @@ void cd32_nv_load(void)
     cd32_event(valid ? "NV loaded" : "NV erased", 0, serial, 1024, cd32_crc(nv.bytes, 1024));
 }
 
-void cd32_nv_reset(void) { ee_reset(&nv); }
+void cd32_nv_reset(void)
+{
+    ee_reset(&nv);
+    read_logs = nack_logs = 0;
+}
 
 /* Guest CPU only. Publish the last completed page transaction, without
  * making the serial bus wait for a filesystem operation on core 2. */
 uint32_t cd32_nv_io(unsigned off, unsigned n, int write, uint32_t value, uint64_t now)
 {
     uint32_t before = nv.generation;
+    enum ee_phase phase = nv.phase;
     uint32_t result = ee_port(&nv, off, n, write, value, now);
+    if (cd32_trace && phase == EE_CONTROL && nv.phase != EE_CONTROL) {
+        if (nv.phase == EE_SEND && read_logs < 8) {
+            read_logs++;
+            cd32_event("NV read", cd32_fault_pc, nv.pos, 1, nv.bytes[nv.pos]);
+        } else if (nv.phase == EE_IDLE && nack_logs < 8) {
+            nack_logs++;
+            cd32_event("NV NACK", cd32_fault_pc, nv.pos, 0, now < nv.ready);
+        }
+    }
     if (before != nv.generation) {
         __atomic_add_fetch(&seq, 1, __ATOMIC_SEQ_CST);
         for (unsigned i = 0; i < 1024; i++)
