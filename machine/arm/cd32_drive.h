@@ -18,7 +18,8 @@ enum {
 struct cd32_drive {
     uint32_t pending, enable, flags, data, base;
     struct cd32_media *media;
-    unsigned serial, playing, removed;
+    unsigned serial, playing, removed, sub_lba, sub_count;
+    uint8_t sub_end;
     unsigned start, counter, ticks, toc, toc_ticks;
     uint8_t announced, reading, fast;
     uint16_t slots;
@@ -28,7 +29,7 @@ struct cd32_drive {
 
 static inline void drive_reset(struct cd32_drive *d)
 {
-    *d = (struct cd32_drive){ .pending = CD_SUB };
+    *d = (struct cd32_drive){ .pending = CD_SUB, .sub_end=0xc2, .sub_lba=UINT32_MAX };
 }
 
 static inline unsigned drive_irq(const struct cd32_drive *d)
@@ -68,6 +69,9 @@ static inline int drive_time(const uint8_t *p)
 
 static inline void drive_silence(struct cd32_drive *d)
 {
+    if (d->playing) d->pending &= ~CD_SUB;
+    d->sub_lba=UINT32_MAX;
+    d->sub_count=0;
     d->playing=0;
     if (d->media) __atomic_store_n(&d->media->transport,0,__ATOMIC_RELEASE);
 }
@@ -142,6 +146,41 @@ static inline void drive_frame(struct cd32_drive *d)
         d->toc_ticks=208;
         if (!(count%3)) cd32_event("CD TOC",0,r[5],3,cd32_be32(r+9));
     }
+}
+
+/* A CUE has no physical P-W samples. Synthesize the current position Q
+ * packet and interleave its 96 bits into bit 6 of the raw subcode. */
+static inline void drive_subcode(struct cd32_drive *d, volatile uint8_t *ram, uint32_t size)
+{
+    if (!(d->flags&CD_SUB) || d->playing!=2 || (d->pending&CD_SUB)) return;
+    uint64_t report=__atomic_load_n(&d->media->report,__ATOMIC_ACQUIRE);
+    unsigned pos=(unsigned)report;
+    const struct cd32_toc *toc=&d->media->toc;
+    if ((report>>41)!=d->serial || ((report>>32)&255)!=CD_AUDIO_ON ||
+        pos>=toc->sectors || pos==d->sub_lba) return;
+    if (!ram || size<1024 || d->base>size-1024) return;
+    unsigned track=drive_track(toc,pos);
+    uint8_t q[12]={toc->data[track] ? 0x41 : 1, cd_bcd(track+1), 1};
+    cd_msf(q+3,pos-toc->start[track]);
+    cd_msf(q+7,pos+150);
+    uint16_t crc=0;
+    for (unsigned i=0;i<10;i++) {
+        crc^=(uint16_t)q[i]<<8;
+        for (int j=0;j<8;j++) crc=(crc<<1)^((crc&0x8000) ? 0x1021 : 0);
+    }
+    crc^=0xffff;
+    q[10]=crc>>8;
+    q[11]=crc;
+    unsigned offset=d->sub_end>=128 ? 0 : 128;
+    unsigned a=d->base+256+offset;
+    for (unsigned i=0;i<96;i++)
+        ram[a+i]=(q[i>>3]&(128u>>(i&7))) ? 0x40 : 0;
+    ram[a+96]=ram[a+97]=255;
+    ram[a+98]=ram[a+99]=0;
+    d->sub_end=offset+100;
+    d->sub_lba=pos;
+    d->pending|=CD_SUB;
+    if (d->sub_count++<4 || !(pos%75)) cd32_event("CD subQ",0,a,100,pos);
 }
 
 static inline void drive_sector(struct cd32_drive *d, volatile uint8_t *ram, uint32_t size)
@@ -299,6 +338,7 @@ static inline void drive_line(struct cd32_drive *d, volatile uint8_t *ram, uint3
 {
     if (d->media && (d->media->toc.sectors || d->removed)) {
         drive_frame(d);
+        drive_subcode(d,ram,size);
         drive_sector(d,ram,size);
     }
     if (d->tx_delay) d->tx_delay--;
@@ -337,7 +377,7 @@ static inline uint8_t drive_byte(struct cd32_drive *d, unsigned reg, int write, 
         if (reg < 16) return d->enable >> shift;
         if (reg < 32) {
             switch (reg & 3) {
-            case 0: return 0xc2;
+            case 0: return d->sub_end;
             case 1: return d->tx;
             case 2: return d->rx;
             default: return 0;
@@ -359,6 +399,12 @@ static inline uint8_t drive_byte(struct cd32_drive *d, unsigned reg, int write, 
     if (target) {
         uint32_t old = *target;
         *target = ((old & ~(255u << shift)) | ((uint32_t)v << shift)) & mask;
+        /* Drop the power-on latch when arming audio subcode capture.
+         * Acknowledge via $18 without changing the last completed offset. */
+        if (target==&d->flags && ((old^d->flags)&CD_SUB)) {
+            d->pending &= ~CD_SUB;
+            d->sub_lba=UINT32_MAX;
+        }
         if (!(d->flags & CD_SLOTS)) d->slots = 0;
         if (target == &d->flags && (~old & d->flags & CD_SECTOR)) {
             d->pending &= ~CD_OVERFLOW;

@@ -118,6 +118,32 @@ static void mixed(void)
     for (int i=0;i<12;i++) { drive_feed(&d,cmd[i]); sum-=cmd[i]; }
     drive_feed(&d,sum); line(); assert(d.reply[1]==0x42); drain(3);
     cd32_media_service(); line(); assert(d.reply[1]==11); drain(3);
+    /* 05 Pi trace: 79000000 -> F9000000, enable SUB, ack then read. */
+    drive_access(&d,16,4,1,0);
+    drive_access(&d,20,4,1,0x1000);
+    drive_access(&d,36,4,1,0x79000000);
+    d.pending|=CD_SUB;
+    drive_access(&d,36,4,1,0xf9000000);
+    drive_access(&d,8,4,1,CD_SUB);
+    assert(!drive_irq(&d));
+    drive_line(&d,ram,4096);
+    assert(!drive_irq(&d));
+    line(); assert(drive_irq(&d)==CD_SUB);
+    drive_access(&d,24,1,1,0);
+    assert(drive_access(&d,24,1,0,0)==100 && !drive_irq(&d));
+    uint8_t q[12]={0};
+    for (int i=0;i<96;i++) q[i/8]=(q[i/8]<<1)|(ram[0x1100+i]>>6);
+    assert(q[0]==1 && q[1]==2 && q[2]==1 && q[7]==0 && q[8]==4 && q[9]==0x50);
+    assert(q[10]==135 && q[11]==63);
+    assert(cd32_be32(ram+0x1160)==0xffff0000);
+    line(); assert(!drive_irq(&d));
+    uint64_t original=cd32_disc.report;
+    cd32_disc.report=original+1;
+    line(); assert(drive_irq(&d)==CD_SUB && d.sub_end==228);
+    assert(cd32_be32(ram+0x11e0)==0xffff0000);
+    cd32_disc.report=original;
+    drive_access(&d,36,4,1,0);
+    assert(!drive_irq(&d));
     int32_t gain,l=0,r=0;
     assert(bm_cdda_begin(44100,65536,&gain));
     for (int i=0;i<64;i++) bm_cdda_next(&l,&r);
