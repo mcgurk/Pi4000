@@ -6,7 +6,7 @@
 static struct cd32_eeprom nv;
 static uint8_t shadow[1024];
 static uint32_t seq, saved, serial;
-static unsigned slot, read_logs, nack_logs;
+static unsigned slot, read_logs, nack_logs, unchecked;
 static uint64_t deadline;
 static const char *const paths[] = {"amiga/dat/cd32-a.nvr", "amiga/dat/cd32-b.nvr"};
 
@@ -23,8 +23,9 @@ static int read_slot(unsigned i, struct record *r)
 {
     bm_file_t f;
     if (bm_fat_find(paths[i], &f)) return 0;
-    if (f.is_dir || f.size != sizeof *r || bm_fat_read(&f, r, sizeof *r) != sizeof *r ||
-        memcmp(r->magic, "NVR1", 4) || cd32_be32(r->crc) != cd32_crc((const uint8_t *)r, sizeof *r-4))
+    if (f.is_dir || f.size != sizeof *r) return -1;
+    if (bm_fat_read(&f, r, sizeof *r) != sizeof *r) return -2;
+    if (memcmp(r->magic, "NVR1", 4) || cd32_be32(r->crc) != cd32_crc((const uint8_t *)r, sizeof *r-4))
         return -1;
     return 1;
 }
@@ -32,17 +33,19 @@ static int read_slot(unsigned i, struct record *r)
 void cd32_nv_load(void)
 {
     memset(&nv, 0, sizeof nv);
-    /* 03 timing experiment. The 02 trace shows busy NACKs after page
-     * zero and no subsequent pages. Keep the timed model for comparison. */
+    /* A wall-clock busy interval loses subsequent pages on fast guests.
+     * Acknowledge immediately until a guest-time clock is available. */
     nv.write_us = 0;
     memset(nv.bytes, 0xff, sizeof nv.bytes);
     ee_reset(&nv);
     serial = saved = seq = 0;
     deadline = 0;
     slot = 1;
+    unchecked = 0;
     int valid = 0;
     for (unsigned i = 0; i < 2; i++) {
         int ok = read_slot(i, &image);
+        if (ok == 0 || ok == -2) unchecked |= 1u << i;
         if (ok < 0) cd32_event("NV invalid", 0, i, 0, 0);
         if (ok != 1) continue;
         uint32_t id = cd32_be32(image.id);
@@ -119,9 +122,17 @@ void cd32_nv_service(uint64_t now, int force)
     encode(image.crc, cd32_crc((const uint8_t *)&image, sizeof image-4));
     unsigned dest = slot ^ 1;
     bm_file_t f;
-    if ((bm_fat_find(paths[dest], &f) &&
-         bm_fat_create("amiga/dat", paths[dest] + sizeof("amiga/dat/") - 1, 0, &f)) ||
-        f.is_dir || bm_fat_rewrite(&f, &image, sizeof image) ||
+    /* FAT lookup cannot distinguish absence from a directory I/O error.
+     * Never truncate a previously unseen record. A cold boot can recover it. */
+    int missing = bm_fat_find(paths[dest], &f);
+    if (!missing && (unchecked & (1u << dest))) {
+        cd32_event("NV slot unread at boot", 0, dest, 0, serial);
+        deadline = now + 5000000;
+        return;
+    }
+    int create_error = missing && bm_fat_create("amiga/dat", paths[dest] + sizeof("amiga/dat/") - 1, 0, &f);
+    if (!create_error) unchecked &= ~(1u << dest);
+    if (create_error || f.is_dir || bm_fat_rewrite(&f, &image, sizeof image) ||
         read_slot(dest, &check) != 1 || memcmp(&image, &check, sizeof image)) {
         cd32_event("NV save failed", 0, dest, 0, serial);
         deadline = now + 5000000;

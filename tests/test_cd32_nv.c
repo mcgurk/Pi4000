@@ -3,7 +3,7 @@
 #include <string.h>
 #include "cd32_nv.c"
 static struct record disk[2];
-static int present[2], fail, writes;
+static int present[2], fail, writes, short_read;
 static uint64_t now;
 int cd32_trace = 1;
 uint32_t cd32_fault_pc;
@@ -24,7 +24,7 @@ int bm_fat_create(const char *p, const char *name, int d, bm_file_t *f)
     return 0;
 }
 int bm_fat_read(const bm_file_t *f, void *b, uint32_t n)
-{ memcpy(b,&disk[f->clus],n); return n; }
+{ if (short_read) return 0; memcpy(b,&disk[f->clus],n); return n; }
 int bm_fat_rewrite(bm_file_t *f, const void *b, uint32_t n)
 {
     writes++;
@@ -65,7 +65,7 @@ int main(void)
 {
     cd32_nv_load();
     for (int i=0;i<1024;i++) assert(nv.bytes[i]==255);
-    nv.write_us = 5000; /* 02 timing */
+    nv.write_us = 5000; /* Timed device model */
     start(); assert(!send(0x90)); stop();
     for (unsigned block=0;block<4;block++) {
         unsigned a=block*256+255;
@@ -84,13 +84,22 @@ int main(void)
     fail=1; cd32_nv_service(now,0); assert(saved!=seq);
     fail=0; cd32_nv_service(now,1); assert(saved==seq);
     cd32_nv_load(); assert(nv.bytes[3]==99);
+    /* Both records unreadable at boot. A save must not overwrite either. */
+    short_read=1;
+    cd32_nv_load();
+    short_read=0;
+    int previous=writes;
+    address(3); assert(send(88)); stop();
+    cd32_nv_service(now,1);
+    assert(writes==previous && saved!=seq);
+    cd32_nv_load(); assert(nv.bytes[3]==99);
     disk[1].data[3]^=1;
     cd32_nv_load(); assert(nv.bytes[3]==255 && nv.bytes[1023]==3);
     disk[0].magic[0]=0;
     cd32_nv_load(); assert(nv.bytes[1023]==255);
     address(3); assert(send(7)); cd32_nv_reset(); assert(nv.bytes[3]==255);
 
-    /* 03: no guest delay between adjacent page writes. */
+    /* No guest delay between adjacent page writes. */
     for (unsigned a = 0; a < 128; a += 16) {
         address(a);
         for (unsigned j = 0; j < 16; j++) assert(send(a+j));
