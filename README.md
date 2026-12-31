@@ -221,6 +221,7 @@ No Kickstart ROMs, no AmigaOS and no games are included.
 | `amiga/hdf` | Hard disk images (`.hdf`), also one folder deeper |
 | `amiga/hdd` | Subfolders the Amiga sees as hard disks (read and write); `tools` holds the installers for the CD drive (`cd-rom`) and the network (`wifi`) |
 | `amiga/iso` | CD images for the CD drive CD0 (`.iso`, `.cue` with its `.bin`, `.bin`), also one folder deeper – see [docs/CDROM.md](docs/CDROM.md) |
+| `amiga/CD32` | [Optional native CD32 mode](docs/CD32.md) uses its own ISO and CUE images. Requires a separate ROM pair and an explicit machine setting. |
 | `amiga/splash` | Your own start picture: `start.png` or `start.jpg` replaces the built-in picture at the start (scaled to fit, without distortion). Older cards: `amiga/startbild` still works |
 | `amiga/scr` | Screenshots: the **Print** key saves the HDMI picture here as `ShotNNN.png` (without menu and messages); also on the network share and the file page |
 | `amiga/dat` | Pi4000's own files (`amiga/` holds only folders): |
