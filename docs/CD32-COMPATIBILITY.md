@@ -5,6 +5,7 @@ Record the build, media layout, visible result and unverified features separatel
 | Title | Version | Media | Observation |
 | --- | --- | --- | --- |
 | International Karate + | 2.02-mcgurk-cd32-04 | CUE + BIN, one data track, 620 sectors of 2048 bytes | Boots and is playable. Lower edge flickers during gameplay. |
+| Pinball Fantasies CD32 | 2.02-mcgurk-cd32-05b | CD audio | Pi 400 tester reports working gameplay with CD audio. |
 
 ## IK+ lower-edge flicker (open, deferred)
 
