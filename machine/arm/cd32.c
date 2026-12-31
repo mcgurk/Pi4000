@@ -5,20 +5,20 @@ int cd32_enabled, cd32_trace;
 uint32_t cd32_fault_pc;
 static struct akiko chip;
 
-/* Guest, storage and chipset cores produce. Keep the start of boot and the most recent 64 events.
+/* Guest, storage and chipset cores produce. Keep the start of boot and the most recent 1024 events.
  * Core 2 snapshots under a nonblocking lock and formats after releasing it. */
 struct event {
     const char *kind;
     uint32_t pc, addr, size, value;
 };
-static struct event events[192];
+static struct event events[1152];
 static uint64_t count;
 static unsigned char busy;
 
 void cd32_event(const char *kind, uint32_t pc, uint32_t addr, unsigned size, uint32_t value)
 {
     if (!cd32_trace || __atomic_test_and_set(&busy, __ATOMIC_ACQUIRE)) return;
-    unsigned slot = count < 128 ? count : 128 + (count & 63);
+    unsigned slot = count < 128 ? count : 128 + (count & 1023);
     events[slot] = (struct event){kind, pc, addr, size, value};
     ++count;
     __atomic_clear(&busy, __ATOMIC_RELEASE);
@@ -33,13 +33,13 @@ void cd32_log(void (*put)(const char *))
 {
     static uint64_t seen;
     static unsigned batches;
-    static struct event copy[192];
+    static struct event copy[1152];
     if (!cd32_trace || batches >= 120 || __atomic_test_and_set(&busy, __ATOMIC_ACQUIRE)) return;
     uint64_t end = count, first = seen;
     unsigned n = 0;
     while (seen < end) {
-        if (seen >= 128 && end - seen > 64) seen = end - 64;
-        copy[n++] = events[seen < 128 ? seen : 128 + (seen & 63)];
+        if (seen >= 128 && end - seen > 1024) seen = end - 1024;
+        copy[n++] = events[seen < 128 ? seen : 128 + (seen & 1023)];
         ++seen;
     }
     __atomic_clear(&busy, __ATOMIC_RELEASE);

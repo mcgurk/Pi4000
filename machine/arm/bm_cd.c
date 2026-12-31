@@ -432,3 +432,66 @@ int32_t bm_cd_raw(uint32_t lba, uint32_t n, volatile uint8_t *out)
     cdda_stop();
     return cdda_read(lba, n, (uint8_t *)out) ? -4 : (int32_t)n;
 }
+
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MEDIA_TEST)
+/* CD32 owns the drive instead of CD0 in console mode. Storage core only
+ * after boot. Keep raw Mode 1 headers and the original parity bytes. */
+#include "cd32_media.h"
+unsigned cd32_open(const char *path, struct cd32_toc *toc)
+{
+    memset(toc,0,sizeof *toc);
+    change(path);
+    if (!ki.present) return 0;
+    if (leadout>=449850 || tr[0].lba) goto invalid;
+    for (int i=0;i<ntr;i++) {
+        const struct cdtrack *k=&tr[i];
+        const struct cdfile *f=&cf[k->file];
+        if (k->ss!=f->ss || f->size%k->ss || k->fsec>=f->size/k->ss ||
+            f->size/k->ss>=449850 || k->lba>=leadout ||
+            (i && k->lba<=tr[i-1].lba) ||
+            (k->ss!=2048 && k->ss!=2352) || k->doff>16) goto invalid;
+        toc->data[i]=k->ctl==4;
+        toc->start[i]=k->lba;
+    }
+    toc->tracks=ntr;
+    toc->sectors=leadout;
+    return tr[0].ss;
+invalid:
+    change("");
+    return 0;
+}
+
+int cd32_fetch(unsigned lba, uint8_t *raw)
+{
+    if (lba>=leadout || !ntr) return 0;
+    int t=0;
+    while (t+1<ntr && tr[t+1].lba<=lba) t++;
+    const struct cdtrack *k=&tr[t];
+    if (!k->ctl) return 0;
+    unsigned s=k->fsec+lba-k->lba;
+    uint8_t *p=file_read(&cf[k->file],(uint64_t)s*k->ss,k->ss,buf);
+    if (!p) return 0;
+    if (k->ss==2352) {
+        if (p[15]!=1) return 0;
+        memcpy(raw,p,2352);
+    } else {
+        memset(raw,0,2352);
+        memset(raw+1,255,10);
+        cd_msf(raw+12,lba+150);
+        raw[15]=1;
+        memcpy(raw+16,p,2048);
+    }
+    return 1;
+}
+
+unsigned cd32_progress(unsigned *lba)
+{
+    cdda_lock();
+    unsigned state=cp.state;
+    *lba=cp.rd;
+    cdda_unlock();
+    return state==BMHD_PLAY_ON ? CD_AUDIO_ON :
+           state==BMHD_PLAY_PAUSED ? CD_AUDIO_PAUSE :
+           state==BMHD_PLAY_DONE ? CD_AUDIO_END : CD_AUDIO_ERROR;
+}
+#endif

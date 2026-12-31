@@ -1,6 +1,8 @@
 /* #77: ADF, HDF and CD images with long names, with the real lists of
  * bm_cfg.c and a card made up here. SPDX-License-Identifier: MIT */
+#define CD32_MENU_TEST
 #include "bm_cfg_host.c"
+int cd32_enabled;
 #include <assert.h>
 #include <stdio.h>
 static struct { const char *dir, *name; uint32_t size; int isdir; } c[40]; static int nc, many;
@@ -34,6 +36,9 @@ int aga_disk_drive_present(int d) { (void)d; return 1; }
 int aga_disk_writeback_take(int a, int b, uint8_t *p, uint32_t n, uint32_t *s, uint8_t *x) { (void)a; (void)b; (void)p; (void)n; (void)s; (void)x; return 0; }
 void bm_cd_insert(const char *p) { snprintf(cd_now, sizeof cd_now, "%s", p); }
 const char *bm_cd_path(int w) { (void)w; return cd_now; }
+
+static char akiko_path[256];
+int cd32_media_select(const char *p) { snprintf(akiko_path,sizeof akiko_path,"%s",p); return 0; }
 
 int main(void)
 {
@@ -74,6 +79,18 @@ int main(void)
     /* a CD image in a folder */
     assert(bm_osd_cd_choices() == 2 && bm_osd_cd_set(1) == 0 && bm_osd_cd_get() == 1);
     { char l[400]; snprintf(l, sizeof l, "%s/%s", isub, iso); assert(!strcmp(cd_now, l)); strcat(l, ",image"); assert(strstr(cfgtext, l)); }
+    cd32_enabled=1;
+    put("amiga/cd","Mixed",0,1);
+    put("amiga/cd/Mixed","album.cue",70,0);
+    put("amiga/cd/Mixed","track02.bin",235200,0);
+    assert(bm_osd_cd_scan()==1 && bm_osd_cd_set(1)==0 && bm_osd_cd_get()==1);
+    assert(!strcmp(akiko_path,"amiga/cd/Mixed/album.cue"));
+    char shown[64];
+    bm_osd_cd_text(shown,sizeof shown);
+    assert(!strcmp(shown,"Mixed/album.cue"));
+    assert(!strstr(cfgtext,"album.cue") && strstr(cfgtext,cd_now));
+    assert(bm_osd_cd_set(0)==0 && !*akiko_path && bm_osd_cd_get()==0);
+    cd32_enabled=0;
     /* #84: a folder with thousands of ADFs is listed whole, in order; more than there is room for: what fits */
     bm_flp_root(0);
     for (int want = 5321; want; want = want == 5321 ? 9000 : 0) {

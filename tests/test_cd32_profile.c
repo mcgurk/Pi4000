@@ -6,7 +6,7 @@ uint32_t frf_cpu_ips;
 volatile int bm_log_want = -1;
 static int mode;
 static unsigned calls;
-static char logtext[32768];
+static char logtext[160000];
 static void capture(const char *s)
 {
     assert(strlen(logtext) + strlen(s) < sizeof logtext);
@@ -67,6 +67,10 @@ int main(void)
     for (unsigned i = 0; i < 500; ++i) cd32_io(AKIKO_BASE+44,4,1,i);
     cd32_log(capture);
     assert(strstr(logtext,"pc=00F80100 addr=00B80000 bytes=00000004 value=C0CACAFE"));
-    assert(strstr(logtext,"trace gap") && strstr(logtext,"W?") && strstr(logtext,"value=000001F3"));
+    assert(!strstr(logtext,"trace gap") && strstr(logtext,"W?") && strstr(logtext,"value=000001F3"));
+    logtext[0]=0;
+    for (unsigned i=0; i<1600; i++) cd32_io(AKIKO_BASE+44,4,1,i);
+    cd32_log(capture);
+    assert(strstr(logtext,"trace gap") && strstr(logtext,"value=0000063F"));
     return 0;
 }

@@ -1581,6 +1581,7 @@ static int cdc_cb(const bm_file_t *f, void *v)
         if (!cdc_prefix && ncdc_sub < 16) scopy(cdc_sub[ncdc_sub++], f->name, sizeof cdc_sub[0]);
         return 0;
     }
+    if (cd32_enabled && cdlist_ext(f->name, ".bin")) return 0;
     if (!cdlist_takes(f->name, f->size)) return 0;
     cdc[ncdc].name[0] = 0;
     if (cdc_prefix) { scopy(cdc[ncdc].name, cdc_prefix, sizeof cdc[0].name); sappend(cdc[ncdc].name, "/", sizeof cdc[0].name); }
@@ -1604,9 +1605,10 @@ int bm_osd_cd_scan(void)
     if (!cdc) return -1;
     if (!cd_want_ok) { scopy(cd_want, bm_cd_path(0), sizeof cd_want); cd_want_ok = 1; }
     ncdc = 0; ncdc_sub = 0; cdc_prefix = NULL;
-    bm_fat_list("amiga/iso", cdc_cb, NULL);
+    bm_fat_list(cd32_enabled ? "amiga/cd" : "amiga/iso", cdc_cb, NULL);
     for (int i = 0; i < ncdc_sub; i++) {
-        char p[PATH_N] = "amiga/iso/";
+        char p[PATH_N];
+        scopy(p, cd32_enabled ? "amiga/cd/" : "amiga/iso/", sizeof p);
         sappend(p, cdc_sub[i], sizeof p);
         cdc_prefix = cdc_sub[i];
         bm_fat_list(p, cdc_cb, NULL);
@@ -1634,7 +1636,8 @@ int bm_osd_cd_get(void)
 {
     if (!cd_want[0]) return 0;
     for (int i = 0; i < ncdc; i++) {
-        char p[PATH_N] = "amiga/iso/";
+        char p[PATH_N];
+        scopy(p, cd32_enabled ? "amiga/cd/" : "amiga/iso/", sizeof p);
         sappend(p, cdc[i].name, sizeof p);
         if (ieq(p, cd_want)) return i + 1;
     }
@@ -1643,7 +1646,7 @@ int bm_osd_cd_get(void)
 void bm_osd_cd_text(char *buf, int n)
 {
     if (!cd_want[0]) { scopy(buf, lang_en ? "Empty" : "Leer", n); return; }
-    const char *b = cd_want + 10;                  /* without "amiga/iso/" */
+    const char *b = cd_want + (cd32_enabled ? 9 : 10);                  /* without "amiga/iso/" */
     if ((int)strlen(b) >= n) for (const char *p = b; *p; p++) if (*p == '/') b = p + 1;
     scopy(buf, b, n);
 }
@@ -1652,8 +1655,15 @@ int bm_osd_cd_set(int i)
 {
     if (!sd_ok || i < 0 || i > ncdc) return -1;
     char p[PATH_N] = "";
-    if (i > 0) { scopy(p, "amiga/iso/", sizeof p); sappend(p, cdc[i - 1].name, sizeof p); }
+    if (i > 0) { scopy(p, cd32_enabled ? "amiga/cd/" : "amiga/iso/", sizeof p); sappend(p, cdc[i - 1].name, sizeof p); }
     if (ieq(p, cd_want)) return 0;
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MENU_TEST)
+    if (cd32_enabled) {
+        if (cd32_media_select(p)) return -1;
+        scopy(cd_want,p,sizeof cd_want);
+        return 0;
+    }
+#endif
     scopy(cd_want, p, sizeof cd_want);
     bm_cd_insert(p);
     if (cur_cfg < 0) return 0;

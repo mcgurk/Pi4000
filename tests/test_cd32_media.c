@@ -17,20 +17,35 @@ int bm_fat_find(const char *p,bm_file_t *f)
         if (!desc) return -1;
         f->size=strlen(desc);
     } else if (!strcmp(p,"amiga/cd/game one.bin")) f->size=2352*300;
+    else if (!strcmp(p,"amiga/cd/music.bin")) { f->size=2352*75; f->clus=3000; }
     else if (!strcmp(p,"amiga/cd/disc.iso")) f->size=2048*200;
     else return -1;
     return 0;
 }
 int bm_fat_read(const bm_file_t *f,void *b,uint32_t n)
 { assert(n==f->size); memcpy(b,desc,n); return n; }
-int bm_fat_read_at(const bm_file_t *f,uint64_t off,void *b,uint32_t n)
+void *tlsf;
+int bm_fat_runs(const bm_file_t *f,uint32_t *start,uint32_t *count,int max)
 {
-    assert(off+n<=f->size && n==stride);
-    memset(b,off/n+1,n);
-    if (stride==2352) ((uint8_t*)b)[15]=1;
-    return fail ? -1 : (int)n;
+    if (max) {
+        *start=f->clus ? f->clus : f->size==2048*200 ? 0 : 1000;
+        *count=(f->size+511)/512;
+    }
+    return 1;
+}
+int bm_sd_read(uint32_t lba,uint32_t n,void *b)
+{
+    if (fail) return -1;
+    unsigned ss=lba>=1000 ? 2352 : 2048;
+    unsigned base=lba>=3000 ? 3000 : lba>=1000 ? 1000 : 0;
+    for (unsigned i=0;i<n*512;i++) {
+        unsigned off=(lba-base)*512+i;
+        ((uint8_t*)b)[i]=base==3000 ? 5 : off%ss==15 ? 1 : off/ss+1;
+    }
+    return 0;
 }
 static struct cd32_drive d;
+void cd32_replace(const struct cd32_toc *toc) { drive_change(&d,toc); }
 static uint8_t ram[131072];
 static void line(void) { drive_line(&d,ram,sizeof ram); }
 static void drain(unsigned n)
@@ -78,10 +93,52 @@ static void boot_ring(void)
     for (int i=3;i<24;i++) sum+=chip[ring+i];
     assert(sum==255);
 }
+static void transport(unsigned op)
+{
+    drive_feed(&d,op);
+    if (op==1) drive_feed(&d,0);
+    drive_feed(&d,255-op);
+    line();
+    cd32_media_service();
+}
+
+static void mixed(void)
+{
+    fail=0;
+    desc="FILE \"disc.iso\" BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n"
+         "FILE \"music.bin\" BINARY\nTRACK 02 AUDIO\nINDEX 01 00:00:00";
+    assert(!cd32_media_select("amiga/cd/disc.cue"));
+    assert(cd32_media_select("")<0);
+    cd32_media_service();
+    assert(d.media->toc.sectors==275 && d.media->toc.start[1]==200);
+    line(); assert(d.reply[1]==0); drain(3);
+    line(); assert(d.reply[1]==1); drain(3);
+    uint8_t cmd[12]={4},sum=255;
+    cd_msf(cmd+1,350); cd_msf(cmd+4,425);
+    for (int i=0;i<12;i++) { drive_feed(&d,cmd[i]); sum-=cmd[i]; }
+    drive_feed(&d,sum); line(); assert(d.reply[1]==0x42); drain(3);
+    cd32_media_service(); line(); assert(d.reply[1]==11); drain(3);
+    int32_t gain,l=0,r=0;
+    assert(bm_cdda_begin(44100,65536,&gain));
+    for (int i=0;i<64;i++) bm_cdda_next(&l,&r);
+    assert(l && r);
+    transport(6); assert(d.reply[4]==2 && d.reply[3]==1); drain(16);
+    transport(2); drain(3);
+    unsigned pos;
+    assert(cd32_progress(&pos)==CD_AUDIO_PAUSE);
+    transport(3); drain(3); assert(cd32_progress(&pos)==CD_AUDIO_ON);
+    for (int j=0;j<90;j++) {
+        cd32_media_service();
+        for (int i=0;i<588;i++) bm_cdda_next(&l,&r);
+    }
+    cd32_media_service(); line(); assert(d.reply[1]==1); drain(3);
+    assert(!cd32_media_select("")); cd32_media_service();
+    line(); assert(d.reply[1]==0 && !d.media->toc.sectors); drain(3);
+}
 int main(void)
 {
-    missing=1; cd32_media_load(); assert(!cd32_disc.sectors);
-    missing=0; cd32_media_load(); assert(cd32_disc.sectors==200);
+    missing=1; cd32_media_load(); assert(!cd32_disc.toc.sectors);
+    missing=0; cd32_media_load(); assert(cd32_disc.toc.sectors==200);
     boot_ring();
     drive_reset(&d); d.media=&cd32_disc;
     line(); assert(d.reply[0]==10 && d.reply[1]==1); drain(3);
@@ -113,13 +170,14 @@ int main(void)
     for (int i=0;i<103;i++) line();
     assert(!d.reading && (d.pending&CD_OVERFLOW));
     desc="FILE \"../bad.bin\" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00";
-    cd32_media_load(); assert(!cd32_disc.sectors);
+    cd32_media_load(); assert(!cd32_disc.toc.sectors);
     desc="FILE \"game one.bin\" BINARY\r\n TRACK 01 MODE1/2352\n INDEX 01 00:00:00\n TRACK 02 AUDIO\n INDEX 01 00:02:00";
-    cd32_media_load(); assert(cd32_disc.tracks==2 && cd32_disc.start[1]==150);
+    cd32_media_load(); assert(cd32_disc.toc.tracks==2 && cd32_disc.toc.start[1]==150);
     cd32_disc.lba=10; cd32_disc.state=1; cd32_media_service();
     assert(cd32_disc.state==2 && cd32_disc.raw[16]==11);
     cd32_disc.lba=150; cd32_disc.state=1; cd32_media_service();
     assert(cd32_disc.state==3);
     fail=1; cd32_disc.lba=1; cd32_disc.state=1; cd32_media_service();
     assert(cd32_disc.state==3);
+    mixed();
 }

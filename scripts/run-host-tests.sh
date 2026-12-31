@@ -56,6 +56,9 @@ for src in tests/*.c; do
             sed '/^#include <support.h>/d; /^#include <tlsf.h>/d; /^#include "libdeflate.h"/d' machine/arm/bm_shot.c > "$T/bm_shot_host.c"
             extra="-I$T" ;;
         test_v167_floppysnd) extra="-DFRF_VIRTUAL_AGA=1 machine/core/src/disk.c" ;;
+        test_cd32_media)
+            sed 's/__asm__ volatile(/ASMSTUB(/g' machine/arm/bm_cd.c > "$T/bm_cd_host.c"
+            extra="-DBM_FAT_HOST_TEST -DCD32_MEDIA_TEST -DASMSTUB(...)=((void)0) -Itools/tests/stub $T/bm_cd_host.c" ;;
         test_cd32_irq)
             sed -n '/^static struct cd32_drive console_drive;/,/^void aga_virtual_cia_irq(/p; /^void aga_virtual_cia_irq(/,/^}/ { /^void aga_virtual_cia_irq(/d; /__asm__/d; p; }' machine/arm/aga_glue.c > "$T/cd32_ports_host.h"
             extra="-I$T $CORE_NO_CUSTOM" ;;

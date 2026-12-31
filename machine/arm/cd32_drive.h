@@ -18,6 +18,7 @@ enum {
 struct cd32_drive {
     uint32_t pending, enable, flags, data, base;
     struct cd32_media *media;
+    unsigned serial, playing, removed;
     unsigned start, counter, ticks, toc, toc_ticks;
     uint8_t announced, reading, fast;
     uint16_t slots;
@@ -65,28 +66,79 @@ static inline int drive_time(const uint8_t *p)
     return v;
 }
 
+static inline void drive_silence(struct cd32_drive *d)
+{
+    d->playing=0;
+    if (d->media) __atomic_store_n(&d->media->transport,0,__ATOMIC_RELEASE);
+}
+
+/* Caller holds the chipset lock. Storage has finished using the old disc.
+ * Keep the ROM's ring addresses, IRQ enables and pending command replies. */
+static inline void drive_change(struct cd32_drive *d, const struct cd32_toc *toc)
+{
+    struct cd32_media *m=d->media;
+    drive_silence(d);
+    d->removed=!!m->toc.sectors;
+    d->reading=d->toc=d->announced=d->slots=0;
+    d->pending &= ~(CD_PBX|CD_OVERFLOW);
+    m->state=0;
+    m->toc=*toc;
+}
+
+static inline unsigned drive_track(const struct cd32_toc *toc, unsigned pos)
+{
+    unsigned t=0;
+    while (t+1<toc->tracks && toc->start[t+1]<=pos) t++;
+    return t;
+}
+
+static inline void drive_audio_event(struct cd32_drive *d)
+{
+    uint64_t report=__atomic_load_n(&d->media->report,__ATOMIC_ACQUIRE);
+    if ((report>>41)!=d->serial) return;
+    unsigned state=(report>>32)&255;
+    if (state==CD_AUDIO_ON || state==CD_AUDIO_PAUSE) {
+        if (d->playing==2) return;
+        d->playing=2;
+        d->reply[1]=0x0b;
+    } else {
+        drive_silence(d);
+        d->reply[1]=state==CD_AUDIO_END ? 1 : 0x81;
+    }
+    d->reply[0]=4;
+    drive_result(d,2);
+    cd32_event("CD audio status",0,(unsigned)report,0,d->reply[1]);
+}
+
 static inline void drive_frame(struct cd32_drive *d)
 {
     struct cd32_media *m=d->media;
     if (d->toc_ticks) d->toc_ticks--;
     if (d->length || d->used || d->due) return;
-    if (!d->announced) {
+    if (d->removed) {
+        d->removed=0;
+        d->reply[0]=10;
+        d->reply[1]=0;
+        drive_result(d,2);
+        cd32_event("CD ejected",0,0,0,0);
+    } else if (!d->announced) {
         d->announced=1;
         d->reply[0]=10;
         d->reply[1]=1;
         drive_result(d,2);
-        cd32_event("CD inserted",0,0,0,m->sectors);
-    } else if (d->toc && !d->toc_ticks) {
+        cd32_event("CD inserted",0,0,0,m->toc.sectors);
+    } else if (d->playing) drive_audio_event(d);
+    else if (d->toc && !d->toc_ticks) {
         unsigned count=d->toc-1, point=count/3;
         uint8_t *r=d->reply;
         memset(r,0,15);
-        r[0]=6; r[1]=10; r[3]=point>3 ? 1 : 0x41;
+        r[0]=6; r[1]=10; r[3]=m->toc.data[point<3 ? 0 : point-3] ? 0x41 : 1;
         r[5]=point<3 ? 0xa0+point : cd_bcd(point-2);
         cd_msf(r+6,99*4500+24*75+count);
-        if (point<2) r[10]=point ? cd_bcd(m->tracks) : 1;
-        else cd_msf(r+10,150+(point==2 ? m->sectors : m->start[point-3]));
+        if (point<2) r[10]=point ? cd_bcd(m->toc.tracks) : 1;
+        else cd_msf(r+10,150+(point==2 ? m->toc.sectors : m->toc.start[point-3]));
         drive_result(d,15);
-        if (++d->toc > 3*(m->tracks+3)) d->toc=0;
+        if (++d->toc > 3*(m->toc.tracks+3)) d->toc=0;
         d->toc_ticks=208;
         if (!(count%3)) cd32_event("CD TOC",0,r[5],3,cd32_be32(r+9));
     }
@@ -133,7 +185,7 @@ static inline void drive_dispatch(struct cd32_drive *d)
     memset(d->reply, 0, sizeof d->reply);
     d->reply[0] = tag;
     unsigned n = 2;
-    int disc=d->media && d->media->sectors;
+    int disc=d->media && d->media->toc.sectors;
     if (op > 7 || sum != 255) {
         d->reply[0] = (tag & 0xf0) | 5;
         d->reply[1] = op > 7 ? 0x81 : 0x89;
@@ -141,16 +193,25 @@ static inline void drive_dispatch(struct cd32_drive *d)
     case 0: n = 1; break;
     case 1: case 2: case 3:
         if (op!=3) d->toc=0;
-        if (op==1) d->reading=0;
-        d->reply[1]=disc ? op!=1 : 0xf9;
+        d->reply[1]=disc ? (op==1 ? 0 : d->playing ? 9 : 1) : 0xf9;
+        if (op==1) {
+            d->reading=0;
+            drive_silence(d);
+        } else if (d->playing) {
+            uint64_t req=__atomic_load_n(&d->media->transport,__ATOMIC_RELAXED);
+            req=(req&~(1ULL<<40)) | ((uint64_t)(op==2)<<40);
+            __atomic_store_n(&d->media->transport,req,__ATOMIC_RELEASE);
+            cd32_event(op==2 ? "CD pause" : "CD resume",0,0,0,0);
+        }
         break;
     case 4: {
+        drive_silence(d);
         int f=drive_time(d->cmd+1);
         d->reading=d->toc=0;
         if (!disc) d->reply[1]=1;
         else if (f<0) d->reply[1]=0x81;
         else if (d->cmd[7]&128) {
-            if (f<150 || (unsigned)(f-150)>=d->media->sectors) d->reply[1]=0x81;
+            if (f<150 || (unsigned)(f-150)>=d->media->toc.sectors) d->reply[1]=0x81;
             else {
                 d->start=f-150;
                 d->counter=0;
@@ -163,7 +224,20 @@ static inline void drive_dispatch(struct cd32_drive *d)
         } else if (f<150) {
             d->toc=1;
             d->toc_ticks=208;
-        } else d->reply[1]=0x81; /* CD audio not implemented */
+        } else {
+            unsigned start=f-150, limit=d->media->toc.sectors;
+            int end=drive_time(d->cmd+4);
+            if (end>150 && (unsigned)(end-150)<limit) limit=end-150;
+            if (start>=limit) d->reply[1]=0x81;
+            else {
+                d->serial=d->serial%0x3fffff+1;
+                d->playing=1;
+                uint64_t req=((uint64_t)d->serial<<41) | ((uint64_t)(start+1)<<20) | limit;
+                __atomic_store_n(&d->media->transport,req,__ATOMIC_RELEASE);
+                d->reply[1]=0x42;
+                cd32_event("CD play",0,start,0,limit);
+            }
+        }
         break;
     }
     case 5:
@@ -171,7 +245,21 @@ static inline void drive_dispatch(struct cd32_drive *d)
         d->reply[1] = d->led;
         if (!(d->cmd[1] & 0x80)) n = 0;
         break;
-    case 6: n = 15; break; /* no active Q */
+    case 6:
+        n=15;
+        if (d->playing) {
+            uint64_t report=__atomic_load_n(&d->media->report,__ATOMIC_ACQUIRE);
+            if ((report>>41)!=d->serial) break;
+            unsigned pos=(unsigned)report;
+            const struct cd32_toc *toc=&d->media->toc;
+            unsigned t=drive_track(toc,pos);
+            d->reply[3]=toc->data[t] ? 0x41 : 1;
+            d->reply[4]=cd_bcd(t+1);
+            d->reply[5]=1;
+            cd_msf(d->reply+6,pos-toc->start[t]);
+            cd_msf(d->reply+10,pos+150);
+        }
+        break;
     case 7:
         d->reply[1] = 1;
         memcpy(d->reply+2, "CHINON  O-658-2 24", 18);
@@ -209,7 +297,7 @@ static inline uint8_t drive_take(struct cd32_drive *d)
  * per line. A complete packet is acted on at the next line boundary. */
 static inline void drive_line(struct cd32_drive *d, volatile uint8_t *ram, uint32_t size)
 {
-    if (d->media && d->media->sectors) {
+    if (d->media && (d->media->toc.sectors || d->removed)) {
         drive_frame(d);
         drive_sector(d,ram,size);
     }

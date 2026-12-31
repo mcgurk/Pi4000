@@ -1219,7 +1219,10 @@ static unsigned console_cck, console_cia, console_irq;
 void cd32_controller_reset(void)
 {
     lock();
+    unsigned serial=console_drive.serial;
+    drive_silence(&console_drive);
     drive_reset(&console_drive);
+    console_drive.serial=serial;
     console_drive.media = &cd32_disc;
     console_cck = console_cia = console_irq = 0;
     unlock();
@@ -1234,6 +1237,14 @@ static void console_ports(void)
     if ((irq || console_cia) && aga &&
         drive_ports(&console_drive, console_cia, aga_custom_rget(aga, INTREQR)))
         aga_custom_wput(aga, INTREQ, 0x8000u | INTF_PORTS);
+}
+
+void cd32_replace(const struct cd32_toc *toc)
+{
+    lock();
+    drive_change(&console_drive,toc);
+    console_ports();
+    unlock();
 }
 
 uint32_t cd32_controller_io(unsigned reg, unsigned n, int write, uint32_t v)
