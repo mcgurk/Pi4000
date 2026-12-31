@@ -268,6 +268,18 @@ int main(void)
     line(); cd32_media_service();
     for (int i=0;i<103;i++) line();
     assert(!d.reading && (d.pending&CD_OVERFLOW));
+    const char *invalid[] = {
+        "FILE disc.iso MP3\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00",
+        "FILE disc.iso BINARY\nTRACK 01 MODE1/2048\nINDEX 999999999999999 00:00:00",
+        "FILE disc.iso BINARY\nTRACK 01 MODE1/2048\nINDEX 01 4294967296:00:00",
+        "FILE disc.iso BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\nTRACK 02 AUDIO",
+        "FILE disc.iso BINARY\nTRACK 01 MODE2/2048\nINDEX 01 00:00:00"
+    };
+    for (unsigned i=0; i<sizeof invalid/sizeof invalid[0]; i++) {
+        desc=invalid[i];
+        cd32_media_load();
+        assert(cd32_mount_error && !cd32_disc.toc.tracks);
+    }
     desc="FILE \"../bad.bin\" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00";
     cd32_media_load(); assert(!cd32_disc.toc.sectors);
     desc="FILE \"game one.bin\" BINARY\r\n TRACK 01 MODE1/2352\n INDEX 01 00:00:00\n TRACK 02 AUDIO\n INDEX 01 00:02:00";

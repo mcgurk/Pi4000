@@ -148,6 +148,24 @@ static int word_is(const char *s, int i, int n, const char *w)
     for (; w[k]; k++) if (i + k >= n || lc(s[i + k]) != lc(w[k])) return 0;
     return i + k >= n || s[i + k] == ' ' || s[i + k] == '\t';
 }
+/* Native media uses a two-digit BCD minute field. Keep the existing
+ * permissive CD0 time parser for ordinary configurations. */
+static int valid_msf(const char *s, int i, int n)
+{
+    const unsigned limit[] = {99, 59, 74};
+    for (unsigned k = 0; k < 3; k++) {
+        unsigned v = 0;
+        if (k && (i >= n || s[i++] != ':')) return 0;
+        int first = i;
+        while (i < n && s[i] >= '0' && s[i] <= '9') {
+            v = v * 10 + (s[i++] - '0');
+            if (v > limit[k]) return 0;
+        }
+        if (i == first) return 0;
+    }
+    return skip_sp(s, i, n) == n;
+}
+
 static uint32_t msf(const char *s, int i, int n)
 {
     uint32_t v[3] = { 0, 0, 0 };
@@ -161,7 +179,7 @@ static uint32_t msf(const char *s, int i, int n)
 }
 
 /* a cue sheet: FILE, TRACK, INDEX 01, PREGAP. dir: "amiga/iso/Game" */
-static int parse_cue(const char *text, int len, const char *dir)
+static int parse_cue(const char *text, int len, const char *dir, int console)
 {
     uint32_t file_base = 0, file_secs = 0, gap = 0;
     int cur_file = -1, want_track = 0;
@@ -182,6 +200,7 @@ static int parse_cue(const char *text, int len, const char *dir)
             char path[PATH_N];
             scopy(path, dir, PATH_N, PATH_N);
             size_t l = strlen(path);
+            if (console && (want_track || s == b || l + 1 + (b - s) >= PATH_N)) return -14;
             if (l + 1 < PATH_N) { path[l++] = '/'; path[l] = 0; }
             scopy(path + l, text + s, (size_t)(b - s), PATH_N - l);
             if (cur_file >= 0) file_base += file_secs;
@@ -189,9 +208,11 @@ static int parse_cue(const char *text, int len, const char *dir)
             cur_file = ncf++;
             int type=skip_sp(text,b+(b<e && text[b]=='"'),e);
             cf[cur_file].wave=word_is(text,type,e,"WAVE");
+            if (console && !cf[cur_file].wave && !word_is(text,type,e,"BINARY")) return -13;
             cf[cur_file].ss = 0;
             file_secs = 0;
         } else if (word_is(text, i, e, "TRACK")) {
+            if (console && want_track) return -14;
             if (cur_file < 0 || ntr >= (int)BMHD_CD_TRACKS) return -12;
             i = skip_sp(text, i + 5, e);
             while (i < e && text[i] >= '0' && text[i] <= '9') i++;
@@ -205,18 +226,25 @@ static int parse_cue(const char *text, int len, const char *dir)
             else if (word_is(text, i, e, "MODE2/2336"))  { pend.ss = 2336; pend.doff = 8;  pend.ctl = 4; }
             else if (word_is(text, i, e, "MODE2/2048"))  { pend.ss = 2048; pend.doff = 0;  pend.ctl = 4; }
             else return -13;                             /* CDG, CDI ...: not for the Amiga */
+            if (console && word_is(text,i,e,"MODE2/2048")) return -13;
             if (!cf[cur_file].ss) {
                 cf[cur_file].ss = pend.ss;
                 file_secs = (uint32_t)(cf[cur_file].size / pend.ss);
             }
             want_track = 1;
         } else if (word_is(text, i, e, "PREGAP") && want_track) {
+            if (console && !valid_msf(text, skip_sp(text, i + 6, e), e)) return -14;
             pend.gap = msf(text, skip_sp(text, i + 6, e), e);
             gap += pend.gap;
         } else if (word_is(text, i, e, "INDEX") && want_track) {
             i = skip_sp(text, i + 5, e);
             int idx = 0;
-            while (i < e && text[i] >= '0' && text[i] <= '9') idx = idx * 10 + (text[i++] - '0');
+            int first = i;
+            while (i < e && text[i] >= '0' && text[i] <= '9') {
+                idx = idx * 10 + (text[i++] - '0');
+                if (idx > 99) return -14;
+            }
+            if (console && (first == i || !valid_msf(text, skip_sp(text, i, e), e))) return -14;
             if (idx == 0) {
                 pend.has_zero=1;
                 pend.zero=msf(text,skip_sp(text,i,e),e);
@@ -231,7 +259,7 @@ static int parse_cue(const char *text, int len, const char *dir)
         p = e;
         while (p < len && (text[p] == '\n' || text[p] == '\r')) p++;
     }
-    if (!ntr) return -14;
+    if (!ntr || (console && want_track)) return -14;
     leadout = file_base + file_secs + gap;
     return 0;
 }
@@ -285,12 +313,12 @@ static int load(const char *path, int console)
         if (!t) return -1;
         int n = bm_fat_read(&e, t, (uint32_t)e.size);
         int rc = -3;
-        if (n > 0) {
+        if (n > 0 && (!console || (uint32_t)n == e.size)) {
             char dir[PATH_N];
             scopy(dir, path, PATH_N, PATH_N);
             char *sl = strrchr(dir, '/');
             if (sl) *sl = 0;
-            rc = parse_cue(t, n, dir);
+            rc = parse_cue(t, n, dir, console);
         }
         tlsf_free(tlsf, t);
         if (rc) return rc;

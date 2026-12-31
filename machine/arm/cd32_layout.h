@@ -22,7 +22,8 @@ static int wave_bounds(struct cdfile *f, uint64_t *offset, uint64_t *bytes)
     uint64_t end=8ull+wave_le(p+4);
     if (end>f->size) return 0;
     int fmt=0, data=0;
-    for (uint64_t at=12; at+8<=end; ) {
+    unsigned chunks=0;
+    for (uint64_t at=12; at+8<=end && ++chunks<=256; ) {
         p=file_read(f,at,8,buf);
         if (!p) return 0;
         unsigned len=wave_le(p+4);
@@ -41,7 +42,7 @@ static int wave_bounds(struct cdfile *f, uint64_t *offset, uint64_t *bytes)
             data=1;
         }
         if (data && fmt) return 1;
-        at+=len+(len&1u);
+        at+=(uint64_t)len+(len&1u);
     }
     return 0;
 }
