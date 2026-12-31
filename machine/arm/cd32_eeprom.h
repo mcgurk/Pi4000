@@ -12,7 +12,7 @@ struct cd32_eeprom {
     uint8_t lines, dir, latch, low, bits, shift, ack;
     enum ee_phase phase, next;
     uint64_t ready;
-    uint32_t generation;
+    uint32_t generation, write_us;
 };
 
 static inline void ee_reset(struct cd32_eeprom *e)
@@ -62,7 +62,7 @@ static inline void ee_drive(struct cd32_eeprom *e, uint64_t now)
                 for (unsigned i = 0; i < 16; i++)
                     if (e->mask & (1u << i)) e->bytes[(e->pos & ~15u) + i] = e->page[i];
                 e->generation++;
-                e->ready = now + 5000;
+                e->ready = now + e->write_us;
             }
             e->phase = EE_IDLE;
         }

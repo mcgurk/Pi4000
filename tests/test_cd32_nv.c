@@ -65,6 +65,7 @@ int main(void)
 {
     cd32_nv_load();
     for (int i=0;i<1024;i++) assert(nv.bytes[i]==255);
+    nv.write_us = 5000; /* 02 timing */
     start(); assert(!send(0x90)); stop();
     for (unsigned block=0;block<4;block++) {
         unsigned a=block*256+255;
@@ -88,4 +89,16 @@ int main(void)
     disk[0].magic[0]=0;
     cd32_nv_load(); assert(nv.bytes[1023]==255);
     address(3); assert(send(7)); cd32_nv_reset(); assert(nv.bytes[3]==255);
+
+    /* 03: no guest delay between adjacent page writes. */
+    for (unsigned a = 0; a < 128; a += 16) {
+        address(a);
+        for (unsigned j = 0; j < 16; j++) assert(send(a+j));
+        stop();
+    }
+    cd32_nv_service(now,1);
+    cd32_nv_load();
+    address(0); start(); assert(send(0xa1));
+    for (unsigned j = 0; j < 128; j++) assert(recv(j==127)==j);
+    stop();
 }

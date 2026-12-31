@@ -32,6 +32,9 @@ static int read_slot(unsigned i, struct record *r)
 void cd32_nv_load(void)
 {
     memset(&nv, 0, sizeof nv);
+    /* 03 timing experiment. The 02 trace shows busy NACKs after page
+     * zero and no subsequent pages. Keep the timed model for comparison. */
+    nv.write_us = 0;
     memset(nv.bytes, 0xff, sizeof nv.bytes);
     ee_reset(&nv);
     serial = saved = seq = 0;
@@ -65,12 +68,21 @@ uint32_t cd32_nv_io(unsigned off, unsigned n, int write, uint32_t value, uint64_
 {
     uint32_t before = nv.generation;
     enum ee_phase phase = nv.phase;
+    unsigned old_lines = nv.lines, mask = nv.mask;
+    unsigned base = nv.pos & ~15u;
     uint32_t result = ee_port(&nv, off, n, write, value, now);
+    if (cd32_trace && phase == EE_DATA && nv.bits == 8 && (nv.lines & 128) && write &&
+        nv.mask && nv.phase == EE_DATA && !(old_lines & 128)) {
+        unsigned a = base + ((nv.pos - 1u) & 15);
+        unsigned v = nv.page[a & 15];
+        if (nv.bytes[a] != v)
+            cd32_event("NV delta", cd32_fault_pc, a, 1, (nv.bytes[a] << 8) | v);
+    }
     if (cd32_trace && phase == EE_CONTROL && nv.phase != EE_CONTROL) {
-        if (nv.phase == EE_SEND && read_logs < 8) {
+        if (nv.phase == EE_SEND && read_logs < 80) {
             read_logs++;
             cd32_event("NV read", cd32_fault_pc, nv.pos, 1, nv.bytes[nv.pos]);
-        } else if (nv.phase == EE_IDLE && nack_logs < 8) {
+        } else if (nv.phase == EE_IDLE && nack_logs < 32) {
             nack_logs++;
             cd32_event("NV NACK", cd32_fault_pc, nv.pos, 0, now < nv.ready);
         }
@@ -80,7 +92,13 @@ uint32_t cd32_nv_io(unsigned off, unsigned n, int write, uint32_t value, uint64_
         for (unsigned i = 0; i < 1024; i++)
             __atomic_store_n(&shadow[i], nv.bytes[i], __ATOMIC_RELAXED);
         __atomic_add_fetch(&seq, 1, __ATOMIC_RELEASE);
-        cd32_event("NV STOP", cd32_fault_pc, nv.pos, 0, nv.generation);
+        if (cd32_trace) {
+            cd32_event("NV mask", cd32_fault_pc, base, 0, mask);
+            for (unsigned i = 0; i < 16; i += 4)
+                if (mask & (15u << i))
+                    cd32_event("NV page", cd32_fault_pc, base+i, 4, cd32_be32(nv.bytes+base+i));
+        }
+        cd32_event("NV STOP", cd32_fault_pc, base, 0, nv.generation);
     }
     return result;
 }
