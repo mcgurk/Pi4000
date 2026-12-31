@@ -1112,6 +1112,9 @@ static void console_boot(int (*validate)(uint32_t, uint32_t, uint32_t))
                 bm_pad_cd32 = 1;
                 real_flp = real_flp_boot = -1;
                 fakeid = 0;
+#ifdef FRF_VIRTUAL_AGA
+                cd32_nv_load();
+#endif
                 cd32_enabled = 1;
                 cd32_reset();
                 cd32_event(msys.ntsc ? "NTSC" : "PAL", pc, 0, 4, cd32_be32(pair + CD32_HALF));
@@ -2539,6 +2542,9 @@ void bm_off_service(void)
     frf_osd_set_cpu_pause(1);
     bm_adf_flush_all();
     if (sd_ok) bm_rtc_save();
+#ifdef FRF_VIRTUAL_AGA
+    if (cd32_enabled) cd32_nv_service(cd32_us(), 1);
+#endif
     {   /* the access point is told, or the next start's key exchange fails */
         extern void bm_wlan_sign_off(void) __attribute__((weak));
         if (bm_wlan_sign_off) bm_wlan_sign_off();

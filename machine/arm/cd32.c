@@ -61,11 +61,20 @@ void cd32_log(void (*put)(const char *))
 void cd32_reset(void)
 {
     akiko_reset(&chip);
+#ifdef FRF_VIRTUAL_AGA
+    cd32_nv_reset();
+#endif
     cd32_event("reset", 0, 0, 0, 0);
 }
 
 uint32_t cd32_io(uint32_t addr, unsigned size, int write, uint32_t value)
 {
+#ifdef FRF_VIRTUAL_AGA
+    unsigned reg = addr & 63;
+    if (addr - AKIKO_BASE < 0x8000 && reg >= 48 && reg < 52 &&
+        (size == 1 || size == 2 || size == 4) && reg + size <= 52)
+        return cd32_nv_io(reg-48, size, write, value, cd32_us());
+#endif
     int known = akiko_access(&chip, addr, size, write, &value);
     if (cd32_trace)
         cd32_event(write ? (known ? "W" : "W?") : (known ? "R" : "R?"),

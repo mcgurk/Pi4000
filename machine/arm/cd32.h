@@ -43,3 +43,17 @@ void cd32_reset(void);
 uint32_t cd32_io(uint32_t addr, unsigned size, int write, uint32_t value);
 void cd32_event(const char *kind, uint32_t pc, uint32_t addr, unsigned size, uint32_t value);
 void cd32_log(void (*put)(const char *));
+
+void cd32_nv_load(void);
+void cd32_nv_reset(void);
+uint32_t cd32_nv_io(unsigned off, unsigned n, int write, uint32_t value, uint64_t now);
+void cd32_nv_service(uint64_t now, int force);
+#ifdef FRF_VIRTUAL_AGA
+static inline uint64_t cd32_us(void)
+{
+    uint64_t t, hz;
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t));
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    return t / hz * 1000000 + (t % hz) * 1000000 / hz;
+}
+#endif
