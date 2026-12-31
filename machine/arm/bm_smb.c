@@ -1,8 +1,8 @@
 /* bm_smb.c — Pi4000: a small SMB2 file server (v1.28).
  *
  * Windows Explorer (\\pi4000) and the Mac Finder (Netzwerk / smb://pi4000)
- * see one share, "amiga", with the four folders the Amiga's files live in:
- * rom, adf, hdf, hdd, config and sys (only log.txt lives there, v1.33) -
+ * see one share, "amiga", with the shared folders listed in root_names:
+ * rom, adf, hdf, hdd, iso, CD32, config, sys and scr -
  * and nothing else of the card. Plus IPC$ with the
  * share list (DCE/RPC srvsvc), so that \\pi4000 shows "amiga" by itself.
  *
@@ -23,6 +23,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "bm_fat.h"
+#include "cd32_paths.h"
 #include "bm_crypto.h"
 #include "bm_smb.h"
 
@@ -206,6 +207,12 @@ static uint64_t ft_dos(uint32_t dos)
 
 /* ---- names: UTF-16LE on the wire, Latin-1 on the card ---- */
 
+/* One allowlist for both direct access and directory enumeration. */
+static const char *const root_names[] = {
+    "rom", "adf", "hdf", "hdd", "iso", "config", "sys", "scr", CD32_FOLDER
+};
+#define SMB_ROOT_COUNT (sizeof root_names / sizeof root_names[0])
+
 /* wire name (bytes, n) -> "amiga/<path>" with '/' ; 0 ok */
 static int name_in(const uint8_t *w, uint32_t n, char *out, int max, int *is_root)
 {
@@ -232,7 +239,7 @@ static int name_in(const uint8_t *w, uint32_t n, char *out, int max, int *is_roo
     }
     while (o > 6 && out[o - 1] == '/') o--;
     out[o] = 0;
-    /* no "." or ".." components, and only below rom, adf, hdf, hdd, iso, config, sys, scr */
+    /* no "." or ".." components, and only below a shared directory */
     for (char *s = out + 6; *s; ) {
         char *e = s;
         while (*e && *e != '/') e++;
@@ -241,14 +248,13 @@ static int name_in(const uint8_t *w, uint32_t n, char *out, int max, int *is_roo
     }
     const char *r = out + 6;
     int ok = 0;
-    static const char *const roots[8] = { "rom", "adf", "hdf", "hdd", "iso", "config", "sys", "scr" };
-    for (int k = 0; k < 8; k++) {
-        const char *a = roots[k];
+    for (unsigned k = 0; k < SMB_ROOT_COUNT; k++) {
+        const char *a = root_names[k];
         int j = 0;
-        while (a[j] && (r[j] | 32) == a[j]) j++;
+        while (a[j] && (r[j] | 32) == (a[j] | 32)) j++;
         if (!a[j] && (r[j] == 0 || r[j] == '/')) { ok = 1; for (int q = 0; a[q]; q++) out[6 + q] = a[q]; }
     }
-    return ok ? 0 : -2;                                             /* -2: at the root, not one of the eight */
+    return ok ? 0 : -2;                                             /* -2: at the root, not shared */
 }
 static int u16_out(uint8_t *d, const char *s)
 {
@@ -451,7 +457,7 @@ static void wstr(wb_t *w, const char *s)            /* NDR conformant varying st
 }
 
 static const struct { const char *name; uint32_t type; const char *remark; } shares[2] = {
-    { "amiga", 0, "Pi4000: rom, adf, hdf, hdd, config, sys" },
+    { "amiga", 0, "Pi4000: rom, adf, hdf, hdd, iso, CD32, config, sys, scr" },
     { "IPC$", 0x80000003u, "IPC Service" },
 };
 
@@ -1020,8 +1026,6 @@ static uint64_t smb_fid_parent(const char *path)
     return smb_fid(p, 0);
 }
 
-static const char *const root_names[8] = { "rom", "adf", "hdf", "hdd", "iso", "config", "sys", "scr" };
-
 static uint32_t do_query_directory(ctx_t *x)
 {
     const uint8_t *b = body(x);
@@ -1043,7 +1047,7 @@ static uint32_t do_query_directory(ctx_t *x)
         h->nents = 0;
         if (h->kind == 0) {
             lst_t l = { 0, 0, 0 };
-            for (int i = 0; i < 8; i++) {
+            for (unsigned i = 0; i < SMB_ROOT_COUNT; i++) {
                 char p[16] = "amiga/";
                 strcat(p, root_names[i]);
                 bm_file_t f;

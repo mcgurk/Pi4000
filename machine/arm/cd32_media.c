@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cd32.h"
 #include "cd32_media.h"
-#include "bm_fat.h"
+#include "cd32_paths.h"
 #include "bm_hd.h"
 #include <string.h>
 
@@ -32,8 +32,8 @@ void cd32_media_load(void)
     bm_file_t f;
     memset(&cd32_disc,0,sizeof cd32_disc);
     active=0;
-    mount_cd(!bm_fat_find("amiga/cd/disc.cue",&f) ? "amiga/cd/disc.cue" :
-             !bm_fat_find("amiga/cd/disc.iso",&f) ? "amiga/cd/disc.iso" : "",
+    mount_cd(!bm_fat_find(CD32_DIR "/disc.cue",&f) ? CD32_DIR "/disc.cue" :
+             !bm_fat_find(CD32_DIR "/disc.iso",&f) ? CD32_DIR "/disc.iso" : "",
              &cd32_disc.toc);
 }
 

@@ -80,11 +80,11 @@ int main(void)
     assert(bm_osd_cd_choices() == 2 && bm_osd_cd_set(1) == 0 && bm_osd_cd_get() == 1);
     { char l[400]; snprintf(l, sizeof l, "%s/%s", isub, iso); assert(!strcmp(cd_now, l)); strcat(l, ",image"); assert(strstr(cfgtext, l)); }
     cd32_enabled=1;
-    put("amiga/cd","Mixed",0,1);
-    put("amiga/cd/Mixed","album.cue",70,0);
-    put("amiga/cd/Mixed","track02.bin",235200,0);
+    put("amiga/CD32","Mixed",0,1);
+    put("amiga/CD32/Mixed","album.cue",70,0);
+    put("amiga/CD32/Mixed","track02.bin",235200,0);
     assert(bm_osd_cd_scan()==1 && bm_osd_cd_set(1)==0 && bm_osd_cd_get()==1);
-    assert(!strcmp(akiko_path,"amiga/cd/Mixed/album.cue"));
+    assert(!strcmp(akiko_path,"amiga/CD32/Mixed/album.cue"));
     char shown[64];
     bm_osd_cd_text(shown,sizeof shown);
     assert(!strcmp(shown,"Mixed/album.cue"));

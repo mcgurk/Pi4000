@@ -8,6 +8,7 @@
 #include "bm_chip_speed.h"
 #include "bm_cfg.h"
 #include "cd32.h"
+#include "cd32_paths.h"
 #include "frf_cpu_speed.h"
 #include "bm_sd.h"
 #include "bm_fat.h"
@@ -925,6 +926,7 @@ static void card_load(void)
 {
     sd_ok = 1;
     sys_migrate();
+    if (cd32_prepare_dir()) kprintf("[BM-CFG] cannot prepare " CD32_DIR "\n");
     {   /* v1.42: the CD images' folder, on cards made before it */
         bm_file_t d;
         if (bm_fat_find("amiga/iso", &d) && !bm_fat_find("amiga", &d) && d.is_dir &&
@@ -1605,10 +1607,10 @@ int bm_osd_cd_scan(void)
     if (!cdc) return -1;
     if (!cd_want_ok) { scopy(cd_want, bm_cd_path(0), sizeof cd_want); cd_want_ok = 1; }
     ncdc = 0; ncdc_sub = 0; cdc_prefix = NULL;
-    bm_fat_list(cd32_enabled ? "amiga/cd" : "amiga/iso", cdc_cb, NULL);
+    bm_fat_list(cd32_enabled ? CD32_DIR : "amiga/iso", cdc_cb, NULL);
     for (int i = 0; i < ncdc_sub; i++) {
         char p[PATH_N];
-        scopy(p, cd32_enabled ? "amiga/cd/" : "amiga/iso/", sizeof p);
+        scopy(p, cd32_enabled ? CD32_DIR "/" : "amiga/iso/", sizeof p);
         sappend(p, cdc_sub[i], sizeof p);
         cdc_prefix = cdc_sub[i];
         bm_fat_list(p, cdc_cb, NULL);
@@ -1637,7 +1639,7 @@ int bm_osd_cd_get(void)
     if (!cd_want[0]) return 0;
     for (int i = 0; i < ncdc; i++) {
         char p[PATH_N];
-        scopy(p, cd32_enabled ? "amiga/cd/" : "amiga/iso/", sizeof p);
+        scopy(p, cd32_enabled ? CD32_DIR "/" : "amiga/iso/", sizeof p);
         sappend(p, cdc[i].name, sizeof p);
         if (ieq(p, cd_want)) return i + 1;
     }
@@ -1646,7 +1648,7 @@ int bm_osd_cd_get(void)
 void bm_osd_cd_text(char *buf, int n)
 {
     if (!cd_want[0]) { scopy(buf, lang_en ? "Empty" : "Leer", n); return; }
-    const char *b = cd_want + (cd32_enabled ? 9 : 10);                  /* without "amiga/iso/" */
+    const char *b = cd_want + (cd32_enabled ? sizeof(CD32_DIR) : sizeof("amiga/iso"));
     if ((int)strlen(b) >= n) for (const char *p = b; *p; p++) if (*p == '/') b = p + 1;
     scopy(buf, b, n);
 }
@@ -1655,7 +1657,7 @@ int bm_osd_cd_set(int i)
 {
     if (!sd_ok || i < 0 || i > ncdc) return -1;
     char p[PATH_N] = "";
-    if (i > 0) { scopy(p, cd32_enabled ? "amiga/cd/" : "amiga/iso/", sizeof p); sappend(p, cdc[i - 1].name, sizeof p); }
+    if (i > 0) { scopy(p, cd32_enabled ? CD32_DIR "/" : "amiga/iso/", sizeof p); sappend(p, cdc[i - 1].name, sizeof p); }
     if (ieq(p, cd_want)) return 0;
 #if defined(FRF_VIRTUAL_AGA) || defined(CD32_MENU_TEST)
     if (cd32_enabled) {

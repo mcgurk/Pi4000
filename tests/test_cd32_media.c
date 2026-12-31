@@ -13,12 +13,12 @@ int bm_fat_find(const char *p,bm_file_t *f)
 {
     memset(f,0,sizeof *f);
     if (missing) return -1;
-    if (!strcmp(p,"amiga/cd/disc.cue")) {
+    if (!strcmp(p,"amiga/CD32/disc.cue")) {
         if (!desc) return -1;
         f->size=strlen(desc);
-    } else if (!strcmp(p,"amiga/cd/game one.bin")) f->size=2352*300;
-    else if (!strcmp(p,"amiga/cd/music.bin")) { f->size=2352*75; f->clus=3000; }
-    else if (!strcmp(p,"amiga/cd/disc.iso")) f->size=2048*200;
+    } else if (!strcmp(p,"amiga/CD32/game one.bin")) f->size=2352*300;
+    else if (!strcmp(p,"amiga/CD32/music.bin")) { f->size=2352*75; f->clus=3000; }
+    else if (!strcmp(p,"amiga/CD32/disc.iso")) f->size=2048*200;
     else return -1;
     return 0;
 }
@@ -107,7 +107,7 @@ static void mixed(void)
     fail=0;
     desc="FILE \"disc.iso\" BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n"
          "FILE \"music.bin\" BINARY\nTRACK 02 AUDIO\nINDEX 01 00:00:00";
-    assert(!cd32_media_select("amiga/cd/disc.cue"));
+    assert(!cd32_media_select("amiga/CD32/disc.cue"));
     assert(cd32_media_select("")<0);
     cd32_media_service();
     assert(d.media->toc.sectors==275 && d.media->toc.start[1]==200);

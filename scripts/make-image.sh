@@ -255,7 +255,7 @@ if true; then
         mmd -i "$D" ::pi4000 ::pi4000/daten
     fi
     mmd -i "$D" "$R/amiga" 2>/dev/null || true
-    for subdir in rom adf config hdf hdd iso splash scr; do
+    for subdir in rom adf config hdf hdd iso CD32 splash scr; do
         mmd -i "$D" "$R/amiga/$subdir" 2>/dev/null || true
     done
     # Kurze Hinweise in jedem Ordner (wie bei BMCA)
@@ -266,9 +266,10 @@ if true; then
     printf 'Hard disk images (.hdf)\r\n' > "$TMPI/hdf.txt"
     printf 'Folders the Amiga sees as hard disks: make a folder here.\r\n' > "$TMPI/hdd.txt"
     printf 'CD images (.iso, .cue with its .bin, .bin) for the CD drive CD0.\r\nF11 -> Drives -> CD0 puts one in. The Amiga needs a CD file system\r\nand a mountlist for it: amiga/hdd/tools/cd-rom has both.\r\n' > "$TMPI/iso.txt"
+    printf 'Native CD32 images. Use disc.cue with BIN files or disc.iso for cold boot.\r\n' > "$TMPI/CD32.txt"
     printf 'Your own start picture: put start.png or start.jpg here.\r\nIt replaces the built-in picture at the start and is scaled\r\nto the screen (without distortion). Delete it to get the\r\nbuilt-in picture back. 16 megapixels at most.\r\n' > "$TMPI/splash.txt"
     printf 'Screenshots: the Print key saves the HDMI picture here\r\nas ShotNNN.png (without menu and messages).\r\n' > "$TMPI/scr.txt"
-    for subdir in rom adf config hdf hdd iso splash scr; do
+    for subdir in rom adf config hdf hdd iso CD32 splash scr; do
         mcopy -i "$D" "$TMPI/$subdir.txt" "$R/amiga/$subdir/_info.txt" 2>/dev/null || true
     done
     rm -rf "$TMPI"
