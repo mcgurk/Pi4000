@@ -599,6 +599,7 @@ if(AGA_PISTORM)
             ${AGA_PISTORM}/arm/bm_cfg.c
             ${AGA_PISTORM}/arm/cd32.c
             ${AGA_PISTORM}/arm/cd32_nv.c
+            ${AGA_PISTORM}/arm/cd32_media.c
             ${AGA_PISTORM}/arm/bm_hd.c
             ${AGA_PISTORM}/arm/bm_native.c
             ${AGA_PISTORM}/arm/bm_cd.c
@@ -617,6 +618,7 @@ if(AGA_PISTORM)
             ${AGA_PISTORM}/arm/bm_cfg.c
             ${AGA_PISTORM}/arm/cd32.c
             ${AGA_PISTORM}/arm/cd32_nv.c
+            ${AGA_PISTORM}/arm/cd32_media.c
             ${AGA_PISTORM}/arm/bm_hd.c
             ${AGA_PISTORM}/arm/bm_native.c
             ${AGA_PISTORM}/arm/bm_cd.c

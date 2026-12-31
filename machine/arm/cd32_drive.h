@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: MIT
- * Empty CD32 drive. The caller serialises register and scanline operations
- * with the AGA lock. No media backend or sector transfer in this revision. */
+ * CD32 drive. The caller serialises register and scanline operations
+ * with the AGA lock. */
 #pragma once
 #include <stdint.h>
 #include <string.h>
 #include "cd32.h"
+#include "cd32_media.h"
 
 enum {
     CD_SUB = 0x80000000u, CD_TX_READY = 0x40000000u, CD_RX_READY = 0x20000000u,
@@ -16,6 +17,9 @@ enum {
 
 struct cd32_drive {
     uint32_t pending, enable, flags, data, base;
+    struct cd32_media *media;
+    unsigned start, counter, ticks, toc, toc_ticks;
+    uint8_t announced, reading, fast;
     uint16_t slots;
     uint8_t tx, rx, tx_end, rx_end, tx_delay, rx_delay;
     uint8_t cmd[13], reply[21], used, position, length, due, last, led, fault;
@@ -38,6 +42,90 @@ static inline unsigned drive_ports(const struct cd32_drive *d, int cia, unsigned
     return (drive_irq(d) || cia) && !(latched & 8) ? 8 : 0;
 }
 
+static inline void drive_result(struct cd32_drive *d, unsigned n)
+{
+    uint8_t sum=255;
+    for (unsigned i=0; i<n; i++) sum-=d->reply[i];
+    d->reply[n]=sum;
+    d->length=n+1;
+    d->position=0;
+    d->pending|=CD_RX_READY;
+}
+
+static inline int drive_time(const uint8_t *p)
+{
+    unsigned v=0;
+    for (unsigned i=0; i<3; i++) {
+        unsigned x=p[i];
+        if ((x&15)>9 || x>>4>9) return -1;
+        x=(x>>4)*10+(x&15);
+        if ((i==1 && x>=60) || (i==2 && x>=75)) return -1;
+        v=v*(i==2 ? 75 : 60)+x;
+    }
+    return v;
+}
+
+static inline void drive_frame(struct cd32_drive *d)
+{
+    struct cd32_media *m=d->media;
+    if (d->toc_ticks) d->toc_ticks--;
+    if (d->length || d->used || d->due) return;
+    if (!d->announced) {
+        d->announced=1;
+        d->reply[0]=10;
+        d->reply[1]=1;
+        drive_result(d,2);
+        cd32_event("CD inserted",0,0,0,m->sectors);
+    } else if (d->toc && !d->toc_ticks) {
+        unsigned count=d->toc-1, point=count/3;
+        uint8_t *r=d->reply;
+        memset(r,0,15);
+        r[0]=6; r[1]=10; r[3]=point>3 ? 1 : 0x41;
+        r[5]=point<3 ? 0xa0+point : cd_bcd(point-2);
+        cd_msf(r+6,99*4500+24*75+count);
+        if (point<2) r[10]=point ? cd_bcd(m->tracks) : 1;
+        else cd_msf(r+10,150+(point==2 ? m->sectors : m->start[point-3]));
+        drive_result(d,15);
+        if (++d->toc > 3*(m->tracks+3)) d->toc=0;
+        d->toc_ticks=208;
+        if (!(count%3)) cd32_event("CD TOC",0,r[5],3,cd32_be32(r+9));
+    }
+}
+
+static inline void drive_sector(struct cd32_drive *d, volatile uint8_t *ram, uint32_t size)
+{
+    struct cd32_media *m=d->media;
+    if (!d->reading || !(d->flags&CD_SECTOR) || !(d->flags&CD_SLOTS) || !d->slots) return;
+    if (d->ticks) d->ticks--;
+    unsigned lba=d->start+d->counter;
+    unsigned state=__atomic_load_n(&m->state,__ATOMIC_ACQUIRE);
+    if (state==1) return;
+    if (!state || m->lba!=lba) {
+        m->lba=lba;
+        __atomic_store_n(&m->state,1,__ATOMIC_RELEASE);
+        return;
+    }
+    if (d->ticks) return;
+    unsigned slot=15;
+    while (!(d->slots & (1u<<slot))) slot--;
+    unsigned a=d->data+4096*slot;
+    if (state==3 || !ram || size<4096 || a>size-4096) {
+        d->pending|=CD_OVERFLOW;
+        d->reading=0;
+        cd32_event("CD DMA error",0,a,2352,lba);
+    } else {
+        for (unsigned i=0; i<2352; i++)
+            ram[a+i]=i<3 ? 0 : i==3 ? d->counter&31 : m->raw[i];
+        for (unsigned i=0; i<146; i++) ram[a+0xc00+i]=0;
+        d->slots &= ~(1u<<slot);
+        d->pending|=CD_PBX;
+        if (d->counter<4 || !(d->counter&63)) cd32_event("CD DMA",0,a,2352,lba);
+        d->counter++;
+        d->ticks=d->fast ? 104 : 208;
+    }
+    __atomic_store_n(&m->state,0,__ATOMIC_RELEASE);
+}
+
 static inline void drive_dispatch(struct cd32_drive *d)
 {
     uint8_t tag = d->cmd[0], op = tag & 15, sum = 0;
@@ -45,13 +133,39 @@ static inline void drive_dispatch(struct cd32_drive *d)
     memset(d->reply, 0, sizeof d->reply);
     d->reply[0] = tag;
     unsigned n = 2;
+    int disc=d->media && d->media->sectors;
     if (op > 7 || sum != 255) {
         d->reply[0] = (tag & 0xf0) | 5;
         d->reply[1] = op > 7 ? 0x81 : 0x89;
     } else switch (op) {
     case 0: n = 1; break;
-    case 1: case 2: case 3: d->reply[1] = 0xf9; break; /* empty, lid closed */
-    case 4: d->reply[1] = 1; break;
+    case 1: case 2: case 3:
+        if (op!=3) d->toc=0;
+        if (op==1) d->reading=0;
+        d->reply[1]=disc ? op!=1 : 0xf9;
+        break;
+    case 4: {
+        int f=drive_time(d->cmd+1);
+        d->reading=d->toc=0;
+        if (!disc) d->reply[1]=1;
+        else if (f<0) d->reply[1]=0x81;
+        else if (d->cmd[7]&128) {
+            if (f<150 || (unsigned)(f-150)>=d->media->sectors) d->reply[1]=0x81;
+            else {
+                d->start=f-150;
+                d->counter=0;
+                d->fast=!!(d->cmd[8]&64);
+                d->ticks=d->fast ? 104 : 208;
+                d->reading=1;
+                d->reply[1]=2;
+                cd32_event("CD seek",0,d->start,1+d->fast,cd32_be32(d->cmd+4)>>8);
+            }
+        } else if (f<150) {
+            d->toc=1;
+            d->toc_ticks=208;
+        } else d->reply[1]=0x81; /* CD audio not implemented */
+        break;
+    }
     case 5:
         d->led = d->cmd[1] & 1;
         d->reply[1] = d->led;
@@ -65,13 +179,7 @@ static inline void drive_dispatch(struct cd32_drive *d)
         break;
     }
     d->used = d->position = 0;
-    if (n) {
-        uint8_t check = 255;
-        for (unsigned i = 0; i < n; i++) check -= d->reply[i];
-        d->reply[n] = check;
-        d->length = n + 1;
-        d->pending |= CD_RX_READY;
-    } else d->pending |= CD_TX_READY;
+    if (n) drive_result(d,n); else d->pending |= CD_TX_READY;
     if (cd32_trace) cd32_event("drive reply", 0, tag, d->length, d->reply[1]);
 }
 
@@ -101,6 +209,10 @@ static inline uint8_t drive_take(struct cd32_drive *d)
  * per line. A complete packet is acted on at the next line boundary. */
 static inline void drive_line(struct cd32_drive *d, volatile uint8_t *ram, uint32_t size)
 {
+    if (d->media && d->media->sectors) {
+        drive_frame(d);
+        drive_sector(d,ram,size);
+    }
     if (d->tx_delay) d->tx_delay--;
     if (d->rx_delay) d->rx_delay--;
     if (d->due && !--d->due) drive_dispatch(d);
@@ -160,7 +272,10 @@ static inline uint8_t drive_byte(struct cd32_drive *d, unsigned reg, int write, 
         uint32_t old = *target;
         *target = ((old & ~(255u << shift)) | ((uint32_t)v << shift)) & mask;
         if (!(d->flags & CD_SLOTS)) d->slots = 0;
-        if (target == &d->flags && (~old & d->flags & CD_SECTOR)) d->pending &= ~CD_OVERFLOW;
+        if (target == &d->flags && (~old & d->flags & CD_SECTOR)) {
+            d->pending &= ~CD_OVERFLOW;
+            d->counter=0;
+        }
     } else switch (reg) {
     case 0x18: d->pending &= ~CD_SUB; break;
     case 0x1d: d->pending &= ~CD_TX_END; d->tx_end = v; d->tx_delay = 3; break;

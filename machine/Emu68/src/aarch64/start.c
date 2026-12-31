@@ -581,6 +581,7 @@ void secondary_boot(void)
             aga_hdmi_service();
             bm_core2_step = 2; bm_hd_service();        /* the Amiga's hard disk images (bm_hd.c) */
             if (cd32_enabled) cd32_nv_service(cd32_us(), 0);
+            if (cd32_enabled) cd32_media_service();
             bm_core2_step = 3; { extern void bm_adf_service(void); bm_adf_service(); }   /* written floppies -> ADF files */
             { extern void bm_rtc_service(void); bm_rtc_service(); }   /* the clock -> amiga/uhr.txt */
             { extern void bm_off_service(void); bm_off_service(); }   /* F11 -> AUSSCHALTEN */

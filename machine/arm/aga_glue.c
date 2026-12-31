@@ -1220,6 +1220,7 @@ void cd32_controller_reset(void)
 {
     lock();
     drive_reset(&console_drive);
+    console_drive.media = &cd32_disc;
     console_cck = console_cia = console_irq = 0;
     unlock();
 }

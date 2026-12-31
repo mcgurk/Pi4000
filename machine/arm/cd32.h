@@ -44,6 +44,8 @@ uint32_t cd32_io(uint32_t addr, unsigned size, int write, uint32_t value);
 void cd32_event(const char *kind, uint32_t pc, uint32_t addr, unsigned size, uint32_t value);
 void cd32_log(void (*put)(const char *));
 
+void cd32_media_load(void);
+void cd32_media_service(void);
 void cd32_nv_load(void);
 void cd32_nv_reset(void);
 uint32_t cd32_nv_io(unsigned off, unsigned n, int write, uint32_t value, uint64_t now);

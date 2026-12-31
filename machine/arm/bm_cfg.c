@@ -1114,6 +1114,7 @@ static void console_boot(int (*validate)(uint32_t, uint32_t, uint32_t))
                 fakeid = 0;
 #ifdef FRF_VIRTUAL_AGA
                 cd32_nv_load();
+                cd32_media_load();
 #endif
                 cd32_enabled = 1;
                 cd32_reset();

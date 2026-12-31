@@ -4,6 +4,7 @@
 #include "cd32_drive.h"
 #include "../machine/core/src/custom.c"
 static aga_t *aga;
+struct cd32_media cd32_disc;
 static void lock(void) {}
 static void unlock(void) {}
 int cd32_enabled = 1, cd32_trace;
