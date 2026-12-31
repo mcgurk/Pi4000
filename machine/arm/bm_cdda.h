@@ -256,6 +256,10 @@ void bm_cdda_next(int32_t *l, int32_t *r)              /* the next output frame,
         y = ((y * t) >> 17) + b;
         o[c] = y > 32767 ? 32767 : y < -32768 ? -32768 : (int32_t)y;
     }
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MEDIA_TEST)
+    /* Consume samples while muted so subchannel time keeps advancing. */
+    if (__atomic_load_n(&cd32_audio_muted,__ATOMIC_ACQUIRE)) o[0]=o[1]=0;
+#endif
     *l = o[0]; *r = o[1];
 }
 void bm_cdda_volume(int pct) { cdda_pct = pct < 0 ? 0 : pct > 100 ? 100 : pct; }

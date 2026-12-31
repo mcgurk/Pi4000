@@ -226,6 +226,9 @@ static int parse_cue(const char *text, int len, const char *dir)
     return 0;
 }
 
+#if defined(FRF_VIRTUAL_AGA) || defined(CD32_MEDIA_TEST)
+unsigned cd32_audio_muted;
+#endif
 #include "bm_cdda.h"
 
 /* ---- in and out --------------------------------------------------------- */

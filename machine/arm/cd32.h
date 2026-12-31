@@ -37,6 +37,13 @@ static inline int cd32_bank(uint64_t a)
     return a - AKIKO_BASE < 65536u;
 }
 
+/* CD32 releases the reset overlay on the first CIA-A write. PA0
+ * subsequently controls the CD audio gate, never the low memory map. */
+static inline unsigned cd32_cia_overlay(int console, int reset, unsigned pa0)
+{
+    return console ? !!reset : (pa0 & 1u);
+}
+extern unsigned cd32_audio_muted;
 extern int cd32_enabled, cd32_trace;
 extern uint32_t cd32_fault_pc;
 void cd32_reset(void);

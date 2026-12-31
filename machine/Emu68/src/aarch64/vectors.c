@@ -634,10 +634,17 @@ static inline void frf_vcia_unlock(void)
     __asm__ volatile("sev" ::: "memory");
 }
 
-static void frf_vcia_overlay_recalc_locked(void)
+static void frf_vcia_overlay_recalc_locked(int reset)
 {
     uint8_t effective = (uint8_t)(frf_ciaa.pra | (uint8_t)~frf_ciaa.ddra);
-    uint32_t next = (effective & 1u) ? 1u : 0u;
+    uint32_t next = cd32_cia_overlay(cd32_enabled, reset, effective);
+    if (cd32_enabled) {
+        unsigned mute = !(effective & 1u);
+        if (__atomic_load_n(&cd32_audio_muted,__ATOMIC_RELAXED) != mute) {
+            __atomic_store_n(&cd32_audio_muted,mute,__ATOMIC_RELEASE);
+            cd32_event("CD mute",0,0xbfe001,1,mute);
+        }
+    }
     if (next == overlay) return;
     overlay = next;
     if (cd32_enabled && cd32_trace)
@@ -711,7 +718,7 @@ void frf_vcia_guest_soft_reset_hardware(void)
     frf_vcia_a_tod_frac=0u;
     frf_vcia_b_tod_frac=0u;
     /* Internal OVL must become ROM even if the game mapped chip RAM at 0. */
-    frf_vcia_overlay_recalc_locked();
+    frf_vcia_overlay_recalc_locked(1);
     frf_vcia_unlock();
     /* The chipset RESET also requests PAL HDMI on the video worker,
      * covering this hotkey and guest 68k RESET/ColdReboot alike. */
@@ -1098,12 +1105,14 @@ static void frf_vcia_write_one_locked(int is_a, unsigned r, uint8_t v)
 {
     struct frf_vcia *c = is_a ? &frf_ciaa : &frf_ciab;
     r &= 15u;
+    if (is_a && cd32_enabled && overlay && r != 0 && r != 2)
+        frf_vcia_overlay_recalc_locked(0);
     switch (r) {
     case 0:
         if (is_a) {
             c->pra = (uint8_t)((c->pra & (uint8_t)~0xc3u) | (v & 0xc3u));
             aga_virtual_cd32_cia(c->pra, c->ddra);
-            frf_vcia_overlay_recalc_locked();
+            frf_vcia_overlay_recalc_locked(0);
         } else c->pra = v;
         break;
     case 1:
@@ -1112,7 +1121,7 @@ static void frf_vcia_write_one_locked(int is_a, unsigned r, uint8_t v)
         break;
     case 2:
         c->ddra = v;
-        if (is_a) { aga_virtual_cd32_cia(c->pra, v); frf_vcia_overlay_recalc_locked(); }
+        if (is_a) { aga_virtual_cd32_cia(c->pra, v); frf_vcia_overlay_recalc_locked(0); }
         break;
     case 3: c->ddrb = v; break;
     case 4: c->la = (uint16_t)((c->la & 0xff00u) | v); break;

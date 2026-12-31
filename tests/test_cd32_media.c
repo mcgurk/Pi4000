@@ -148,6 +148,16 @@ static void mixed(void)
     assert(bm_cdda_begin(44100,65536,&gain));
     for (int i=0;i<64;i++) bm_cdda_next(&l,&r);
     assert(l && r);
+    cd32_audio_muted=1;
+    for (int i=0;i<640;i++) {
+        bm_cdda_next(&l,&r);
+        assert(!l && !r);
+    }
+    unsigned advancing;
+    assert(cd32_progress(&advancing)==CD_AUDIO_ON && advancing>200);
+    cd32_audio_muted=0;
+    bm_cdda_next(&l,&r);
+    assert(l && r);
     transport(6); assert(d.reply[4]==2 && d.reply[3]==1); drain(16);
     transport(2); drain(3);
     unsigned pos;

@@ -11,5 +11,10 @@ int main(void)
         assert(cd32_bank(a & 0xffffff));
         assert(!cd32_bank(a));
     }
+    for (unsigned pin=0;pin<2;pin++) {
+        assert(cd32_cia_overlay(1,1,pin)==1);
+        assert(cd32_cia_overlay(1,0,pin)==0);
+        assert(cd32_cia_overlay(0,0,pin)==pin);
+    }
     return 0;
 }
